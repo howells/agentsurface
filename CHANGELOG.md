@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- ui-sdk: WebMCP covers component libraries that register their own tools (`snapshot`,
+  `query`, `act`), Browser Agent Accessibility covers component state as the alternative to
+  the accessibility tree, with the maintainers' benchmark, and Reference Links lists it
+
 ### Removed
 
 - `.skill.yaml`, an invented manifest format no installer reads. `.claude-plugin/plugin.json`
