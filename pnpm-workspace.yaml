@@ -44,7 +44,7 @@ catalog:
   "lint-staged": "^17.6.0"
   "lucide-react": "^1.63.0"
   "motion": "^13.5.1"
-  "next": "^16.4.3"
+  "next": "^16.4.6"
   "oxlint-tsgolint": "7.0.2002"
   "postcss": "^8.5.32"
   "react": "^19.3.1"
@@ -58,3 +58,7 @@ catalog:
 overrides:
   # AGE-12: oxfmt 0.53 (via @howells/lint 0.5) pins tinypool 2.1.0 (critical advisories)
   "tinypool@<2.1.2": "2.1.2"
+  # Transitive security advisories (GHSA-ghv9-86vm-4v8m, GHSA-qxr8-q827-836c, GHSA-g3hv-75wg-m249)
+  "cross-spawn@>=7.0.0 <7.1.0": "^7.1.2"
+  "glob@>=9.0.0 <=14.0.5": "^14.0.7"
+  "minimatch@>=7.0.0 <11.0.1": "11.0.9"
