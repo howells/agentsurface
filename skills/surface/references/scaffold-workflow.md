@@ -45,12 +45,12 @@ The smallest useful set for the detected shape, with no dependency installs and
 no agent runtime code:
 
 - `AGENTS.md` at the root: commands, conventions, boundaries.
-- `public/llms.txt` (and `llms-full.txt` when the docs are large) for a project
-  with public docs.
 - `.well-known` files only for capabilities that exist: OAuth protected-resource
   metadata, MCP Server Card, Agent Skills index, API Catalog.
 - `robots.txt` and sitemap updates so intended retrieval bots are allowed and
   find the sitemap.
+- Optional `public/llms.txt` only when the project has substantial public
+  developer/API docs (never required for a top Discovery score).
 
 ## api
 

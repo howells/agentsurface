@@ -1,19 +1,19 @@
 ---
 title: Agent Discovery Checklist
 description: A tiered checklist for making your site and API discoverable and consumable by AI agents
-lastVerified: 2026-10-29
+lastVerified: 2026-12-01
 ---
 
 ## Summary
 
-This tiered checklist organizes agent-discovery work from essential foundation items through comprehensive support. Tier 1 covers robots.txt, llms.txt, and OpenGraph tags - low effort, high impact. Later tiers add JSON-LD, Markdown content negotiation, Content Signals, OpenAPI links, API Catalog, MCP Server Cards, Agent Skills indexes, OAuth metadata, Web Bot Auth, and commerce protocols where relevant.
+This tiered checklist organizes agent-discovery work from essential foundation items through comprehensive support. Tier 1 covers robots.txt, sitemap, semantic HTML, and OpenGraph tags - low effort, high impact. Later tiers add content structure and Markdown negotiation, JSON-LD, real machine-readable capability endpoints (OpenAPI, API Catalog, MCP Server Cards, Agent Skills indexes, OAuth metadata, Web Bot Auth, webhooks/event streams, and commerce protocols), and optional developer-docs extras such as `llms.txt`.
 
-- Tier 1: robots.txt, llms.txt, OpenGraph meta tags
-- Tier 2: OpenAPI discovery, JSON-LD markup
-- Tier 3: Content negotiation, content structure, AGENTS.md
-- Tier 4: Well-known endpoints, API Catalog, MCP Server Cards, Agent Skills, auth discovery
-- Tier 5: AGENTS.md depth, llms-full.txt, Copy for AI, token count disclosure, analytics, changelog, status, agent terms of use
-- Tier 6: NLWeb /ask endpoint, /mcp endpoint, agent-mode page view, Content Signals
+- Tier 1: robots.txt, sitemap, semantic HTML, OpenGraph meta tags
+- Tier 2: Content structure, Markdown availability and negotiation
+- Tier 3: Structured data (JSON-LD)
+- Tier 4: Capability discovery endpoints (OpenAPI, API Catalog, MCP Server Cards, Agent Skills, OAuth, Web Bot Auth)
+- Tier 5: Developer experience (`AGENTS.md`, optional `llms.txt` / `llms-full.txt`, Copy for AI, token counts, analytics, changelog, status, agent terms of use)
+- Tier 6: Advanced (`/mcp`, Content Signals, agentic search measurement, NLWeb /ask, agent-mode views)
 - Start with Tier 1 before advancing
 
 This checklist covers the full discovery surface organized by tier. Tier 1 items are the minimum viable foundation - ship these first. Later tiers add depth and capability for teams investing seriously in agent discoverability.
@@ -35,19 +35,6 @@ These items cost little to implement and make later discovery work easier to ver
 - [ ] `/robots.txt` is tested with [Google Search Console's robots.txt report](https://support.google.com/webmasters/answer/6062598?hl=en)
 
 See [robots.txt for AI Agents](./robots-txt).
-
-### llms.txt
-
-- [ ] `/llms.txt` exists and is served as `Content-Type: text/plain; charset=utf-8`
-- [ ] File begins with `# Product Name` (H1 required)
-- [ ] Blockquote summary follows the H1 (`> Description here`)
-- [ ] All significant documentation sections appear as H2 groups with link lists
-- [ ] Each link includes a colon-separated description: `- [Title](url): Description`
-- [ ] Links point to `.md` URLs where available, HTML otherwise
-- [ ] Total file size is under 5,000 tokens (approximately 20,000 characters)
-- [ ] `## Optional` section used for supplementary content
-
-See [llms.txt](./llms-txt).
 
 ### OpenGraph Meta Tags
 
@@ -257,13 +244,17 @@ Improvements for developers using AI coding assistants with your APIs and SDKs.
 
 See [AGENTS.md and Context Files](./agents-md).
 
-### llms-full.txt
+### llms.txt and llms-full.txt (Optional, Developer Docs Only)
 
-- [ ] `/llms-full.txt` exists with all documentation content inlined
-- [ ] File is generated automatically from source content (not maintained by hand)
-- [ ] `Content-Type: text/plain; charset=utf-8`
-- [ ] `Cache-Control` TTL is appropriate for how frequently docs change
-- [ ] Token count documented (in comments or referenced from `llms.txt`)
+Optional convenience for developer-documentation sites; never required for a top Discovery & AEO score (97% of published `llms.txt` files received zero requests in a month, Ahrefs Jun 2026).
+
+- [ ] `/llms.txt` exists and is served as `Content-Type: text/plain; charset=utf-8`
+- [ ] File begins with `# Product Name` (H1 required) and blockquote summary
+- [ ] Significant documentation sections appear as H2 groups with `- [Title](url): Description` pointing to `.md` URLs where available
+- [ ] Total `llms.txt` size is under 5,000 tokens, with `## Optional` for supplementary content
+- [ ] `/llms-full.txt` generated automatically from source content when docs are large, with token count documented
+
+See [llms.txt](./llms-txt).
 
 ### Copy for AI Button
 

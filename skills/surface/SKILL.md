@@ -1,6 +1,6 @@
 ---
 name: surface
-description: Audits, scores and scaffolds the surfaces AI agents use to reach existing software, such as AGENTS.md, llms.txt, discovery files, APIs, CLIs, MCP servers, tool contracts, auth, errors and retrieval. Use when asked for agent readiness, a scorecard, or to build or fix one of those surfaces for agents. Not for building an agent itself.
+description: Audits, scores and scaffolds the surfaces AI agents use to reach existing software, such as AGENTS.md, APIs, CLIs, MCP servers, Agent Skills, event streams, discovery files, tool contracts, auth, errors and retrieval. Use when asked for agent readiness, a scorecard, or to build or fix one of those surfaces for agents. Not for building an agent itself.
 ---
 
 # Surface
@@ -129,8 +129,15 @@ fetch them from https://github.com/howells/agentsurface/tree/main/templates.
   instructions, with `@AGENTS.md` as its first line; a CLAUDE.md that says
   "see AGENTS.md" in prose doesn't load it. Other tools' rule files stay thin
   overlays that point at AGENTS.md.
-- **`llms.txt` aids inference-time retrieval**, not SEO or citation. Pair it
-  with crawlable docs, structured data, a sitemap and stable canonical URLs.
+- **`llms.txt` is optional and low-traffic**, not a gating requirement and not
+  an AEO/citation signal (97% of published files got zero requests in a month,
+  Ahrefs Jun 2026). Never penalize a site for lacking `llms.txt`. Prioritize
+  what agents actually use: MCP, Agent Skills, documented CLIs, OpenAPI/API
+  Catalog, structured feeds, Markdown twins, and standard event streams.
+- **Live event streams use existing rails** (OpenAPI `webhooks` with Standard
+  Webhooks signing, CDC, Pub/Sub, SSE) rather than waiting for an "MCP events"
+  spec. Document event types, schemas and metering wherever state changes
+  matter to subscribing agents.
 - **MCP `2026-07-28` is current** and every Tier 1 SDK supports it. It removes
   sessions and the initialize handshake, adds `server/discover` (servers must
   implement it) and `subscriptions/listen`, moves Tasks into an extension, and

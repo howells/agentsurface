@@ -16,11 +16,14 @@ used by the product's own AI features. Those are agent internals
 - **2**: A documented search or retrieval API (or feed) with typed query and
   result schemas, pagination, documented filters, and results carrying stable
   fields (`id`, `title`, `url`, `updated_at`).
-- **3**: Level 2 plus sort, filter and facet refinement; source and citation
-  metadata per result; freshness (`Last-Modified`, `ETag`, and a change token for
-  incremental sync where supported, separate from the page cursor); stable IDs to
-  re-fetch; documented page, rate and bulk limits; and pagination whose ordering
-  and snapshot behaviour are stated and tested with changes between pages.
+- **3**: Level 2 plus sort, filter and facet refinement (including counts that
+  help agents narrow follow-up queries); passage-level or caller-budgeted
+  excerpts where records are long; source and citation metadata per result;
+  freshness (`Last-Modified`, `ETag`, and a change token, incremental feed or
+  event subscription where records change, separate from the page cursor);
+  stable IDs to re-fetch; documented page, rate and bulk limits; and pagination
+  whose ordering and snapshot behaviour are stated and tested with changes
+  between pages.
 
 N/A when there is no corpus, dataset or record set to look up. Cap the score
 at 1 when a query can return another tenant's or user's records. For a public

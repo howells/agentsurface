@@ -1,20 +1,21 @@
 ---
 title: llms.txt
-description: The llms.txt proposal for giving coding agents and IDE tools a curated, token-efficient index of your site
-lastVerified: 2026-10-29
+description: The optional llms.txt proposal for giving coding agents and IDE tools a curated, token-efficient index of developer docs
+lastVerified: 2026-12-01
 ---
 
 ## Summary
 
-llms.txt is a proposal (not a standard), now at v2 (updated 2026-08-10), for a file served at /llms.txt that publishes a curated, token-efficient index of your site. Rather than agents crawling your entire documentation, llms.txt lets you declare upfront what matters most. The confirmed consumers are narrow: IDE and coding-agent workflows - Cursor, Claude Code, and similar tools - that index the file during project setup or on demand. Whether other tools read it depends on the tool, and Google says no special AI text files are needed; see [Adoption and Consumption](#adoption-and-consumption) below.
+llms.txt is an optional proposal (not a standard), now at v2 (updated 2026-08-10), for a file served at /llms.txt that publishes a curated, token-efficient index of your site. Empirical traffic is minimal: an Ahrefs study of 137,210 domains (June 2026) found 28% published `llms.txt` and 97% of those files got zero requests in a month. Missing `llms.txt` does **not** penalize your Discovery & AEO score. Where it has real value, the consumers are narrow: IDE and coding-agent workflows (Cursor, Claude Code) indexing developer documentation on demand. Prioritize MCP, Agent Skills, documented CLIs, OpenAPI/API Catalog, structured feeds, and event streams before spending time here; see [Adoption and Consumption](#adoption-and-consumption) below.
 
+- Optional; never required for Discovery & AEO level 2 or 3
 - Served at /llms.txt as text/plain; charset=utf-8
 - Required: H1 with product/site name
 - Recommended: blockquote summary, H2 sections with links and descriptions
 - Link format: `- [Title](url): description`
 - Total size under 5,000 tokens is this site's guideline; the proposal sets no cap
 - Use ## Optional section for lower-priority content
-- Worth shipping for documentation and developer-tool sites; not a general-site AEO tactic
+- Cheap optional extra for developer-docs sites; not a general-site AEO tactic
 
 The `llms.txt` proposal, put forward by Jeremy Howard in September 2024 at [llmstxt.org](https://llmstxt.org), suggests a standard location to publish a curated, token-efficient index of their content. Where a sitemap describes every URL for crawlers, `llms.txt` describes the most important content for AI agents - with enough context to navigate without crawling the full site.
 
@@ -246,17 +247,18 @@ Submission to directories is optional. The primary value of `llms.txt` comes fro
 
 ## Adoption and Consumption
 
-Consumption is tool-dependent, and the evidence that general-purpose crawlers and inference-time browsing use `llms.txt` is thin:
+Consumption is very low in practice, and the evidence that general-purpose crawlers and inference-time browsing use `llms.txt` is thin:
 
+- An [Ahrefs study of 137,210 domains (June 2026)](https://ahrefs.com/blog/llmstxt-study/) found 28% published `llms.txt`, and **97% of those files received zero requests in a month**.
 - The documented purposes of the major AI crawlers - GPTBot, ClaudeBot, PerplexityBot - do not include fetching `llms.txt`. That is not proof they never request it.
 - Google's guidance says no special AI text files are needed to appear in its AI features.
 - Google's John Mueller compared `llms.txt` to the keywords meta tag, and Google's own AI-optimization guidance states that files like this are not needed or used for its systems.
 
-So `llms.txt` is not an answer-engine-optimization (AEO) strategy for a general site. Treat any claim that it improves visibility in AI Overviews or chatbot answers with skepticism.
+So `llms.txt` is not an answer-engine-optimization (AEO) strategy for a general site, and the Agent Surface scorecard does **not** require it to reach 2/3 or 3/3 on Discovery & AEO. Treat any claim that it improves visibility in AI Overviews or chatbot answers with skepticism.
 
-The genuine, confirmed value is narrow: coding agents and IDE assistants - Cursor, Claude Code, and similar tools - fetch `llms.txt` on demand when indexing a documentation or developer-tool site. That on-demand consumption during a developer's task is real, and it is the reason this site still ships an `llms.txt`.
+The genuine, confirmed value is narrow: coding agents and IDE assistants - Cursor, Claude Code, and similar tools - fetch `llms.txt` on demand when indexing a documentation or developer-tool site.
 
-**Recommendation:** worth shipping for documentation and developer-tool sites - it is cheap to generate and there is real coding-agent consumption. Do not ship it expecting an AEO benefit on a general marketing or content site; there is no evidence it changes how answer engines see you.
+**Recommendation:** treat `llms.txt` as an optional, low-priority extra for developer-documentation sites once your real agent surfaces (MCP, Agent Skills, documented CLIs, OpenAPI/API Catalog, structured feeds, and event streams) are in place. Do not ship it expecting an AEO benefit on a general marketing or content site; there is no evidence it changes how answer engines see you.
 
 ## Modular, per-section indexes
 

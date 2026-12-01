@@ -1,7 +1,7 @@
 ---
 title: Scorecard Format
 description: JSON schema and TypeScript Zod schema for scorecards
-lastVerified: 2026-10-29
+lastVerified: 2026-12-01
 ---
 
 ## Summary
@@ -211,9 +211,9 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
         },
         {
           "type": "glob",
-          "description": "Discovery files",
-          "location": "glob('**/llms.txt')",
-          "result": "0 files"
+          "description": "API Catalog & capability discovery",
+          "location": "glob('**/.well-known/api-catalog')",
+          "result": "0 files; OpenAPI not linked from public root or sitemap"
         },
         {
           "type": "grep",
@@ -222,8 +222,8 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "result": "0 matches"
         }
       ],
-      "findings": ["discovery-llms-txt-missing"],
-      "notes": "AGENTS.md present but minimal. No llms.txt or structured data for agent discovery."
+      "findings": ["discovery-api-catalog-missing"],
+      "notes": "robots.txt and bare sitemap exist, but no API Catalog, linked OpenAPI discovery, or structured data."
     },
     {
       "name": "authentication",
@@ -378,7 +378,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
   "findingClusters": [
     {
       "name": "Agent tool discoverability",
-      "rationale": "Agents struggle to find and understand tools because tool descriptions are terse, no MCP server exists, and llms.txt is missing.",
+      "rationale": "Agents struggle to find and call tools because tool descriptions are terse, no MCP server exists, and the API has no public capability discovery.",
       "findings": [
         {
           "id": "tools-weak-descriptions",
@@ -401,17 +401,17 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "severity": "critical"
         },
         {
-          "id": "discovery-llms-txt-missing",
-          "what": "llms.txt missing from web root",
-          "why": "Agent web crawlers look for llms.txt to understand project scope and API surface. Without it, discovery is harder.",
-          "fix": "Create llms.txt at project root with H2 sections for API, CLI, tools, and links to key docs.",
+          "id": "discovery-api-catalog-missing",
+          "what": "No /.well-known/api-catalog or stable public link to OpenAPI spec",
+          "why": "Agents discovering the API from the web cannot locate the OpenAPI spec, docs, or status page without guessing URLs.",
+          "fix": "Publish /.well-known/api-catalog (RFC 9727) linking the OpenAPI spec and docs, and add WebAPI JSON-LD on key pages.",
           "dimension": "discovery-aeo",
           "currentScore": 1,
           "targetScore": 2,
           "severity": "medium"
         }
       ],
-      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Add llms.txt (30 min). This cluster improves tool discoverability score from 1→2 across three dimensions.",
+      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish /.well-known/api-catalog and structured data (30 min). This cluster improves tool discoverability score from 1→2 across three dimensions.",
       "dependencies": []
     },
     {

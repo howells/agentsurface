@@ -17,35 +17,42 @@ the open web.
 
 ## Rubric
 
-- **0**: No llms.txt, AGENTS.md or structured data; robots.txt blocks intended
-  retrieval bots or hides public docs.
-- **1**: Something exists but is thin: AGENTS.md under 50 lines or uncurated,
-  llms.txt under 10 links, a bare sitemap, no JSON-LD, no Markdown path.
-- **2**: llms.txt with H2 sections and link descriptions; a curated AGENTS.md;
-  JSON-LD on key pages; robots.txt that allows intended retrieval bots and names
-  the sitemap; accurate `lastmod`; OpenAPI at a stable, linked URL.
-- **3**: Every applicable artifact is semantically valid, not just present:
-  Markdown negotiation or `.md` twins, `llms-full.txt` where useful, a
-  Content-Signal policy consistent with robots.txt, and the applicable API
-  Catalog, MCP, Agent Skills, OAuth, Web Bot Auth, WebMCP or commerce artifacts
-  parse, link to real content and work.
+- **0**: No public machine-readable entry point for the capabilities the site
+  exposes (no OpenAPI/API Catalog, structured feeds, structured data, MCP or
+  Agent Skills metadata), or `robots.txt` blocks intended retrieval bots or
+  hides public docs.
+- **1**: Bare public discovery only: a sitemap or `robots.txt` exists, but no
+  structured data, no stable OpenAPI/feed/skill links, and no Markdown response
+  path.
+- **2**: Crawlable docs and real capability links: `robots.txt` allows intended
+  retrieval bots and names the sitemap with accurate `lastmod`; JSON-LD on key
+  pages; stable, linked OpenAPI spec, structured feeds, documented CLI/package
+  entry points, or Agent Skills where the product ships them. Missing
+  `llms.txt` is never a penalty.
+- **3**: Every applicable artifact is semantically valid and live-verified:
+  Markdown negotiation or `.md` twins for public docs, a Content-Signal policy
+  consistent with `robots.txt`, and the applicable API Catalog (RFC 9727), MCP
+  Server Card, Agent Skills index, OAuth metadata, Web Bot Auth, WebMCP or
+  commerce feeds parse, link to real content and advertise working capabilities.
+  `llms.txt` and `llms-full.txt` are optional conveniences for developer docs
+  and are never required to reach 2 or 3.
 
 N/A when there is no web presence (a pure library or CLI). Judge its repo-local
 context files and package metadata instead.
 
 ## Which signals apply
 
-| Detected surface            | Activate                                                         |
-| --------------------------- | ---------------------------------------------------------------- |
-| Public site or docs         | Crawl policy, sitemap, canonical URLs, structured data           |
-| Substantial public docs     | llms.txt, llms-full.txt, Markdown negotiation or `.md` twins     |
-| Public HTTP API             | OpenAPI, API Catalog, docs and status links                      |
-| OAuth-protected resource    | Protected-resource and authorization-server metadata             |
-| Remote MCP server           | Server Card and the advertised tools, resources, transport, auth |
-| Published skills            | Agent Skills index, linked `SKILL.md`, digests                   |
-| Page-scoped agent actions   | WebMCP registration and live behaviour                           |
-| Agent-mediated commerce     | The protocol actually implemented (agentic-commerce.md)          |
-| Outbound or high-trust bots | HTTP Message Signatures directory and key lifecycle              |
+| Detected surface            | Activate                                                                    |
+| --------------------------- | --------------------------------------------------------------------------- |
+| Public site or docs         | Crawl policy, sitemap, canonical URLs, structured data                      |
+| Substantial public docs     | Markdown negotiation or `.md` twins (optional: `llms.txt`, `llms-full.txt`) |
+| Public HTTP API             | OpenAPI, API Catalog, docs, status links and documented webhooks/events     |
+| OAuth-protected resource    | Protected-resource and authorization-server metadata                        |
+| Remote MCP server           | Server Card and the advertised tools, resources, transport, auth            |
+| Published skills            | Agent Skills index, linked `SKILL.md`, digests                              |
+| Page-scoped agent actions   | WebMCP registration and live behaviour                                      |
+| Agent-mediated commerce     | The protocol actually implemented (agentic-commerce.md)                     |
+| Outbound or high-trust bots | HTTP Message Signatures directory and key lifecycle                         |
 
 Anything else is not applicable: no credit, no penalty.
 
@@ -94,13 +101,16 @@ and lower confidence.
 
 ## Facts and formats
 
-**llms.txt** (llmstxt.org) is an inference-time link index, not an SEO or
-citation signal. H1 title, optional one-paragraph `>` summary, H2 sections of
-`- [Title](url) — description`. Generate it from the docs source. llms-full.txt
-has no size limit in the proposal, but large files exceed client fetch limits:
-pick a budget (around 30k tokens) and split by section past it. Put an llms.txt
-pointer near the start of every page. Per-locale llms.txt files should agree
-with `hreflang` and the locale in Markdown paths.
+**llms.txt** (llmstxt.org) is an optional, low-traffic link index for
+developer docs, not an AEO or citation signal and never required for a top
+score. An Ahrefs study of 137,210 domains (Jun 2026) found 28% published
+`llms.txt` and 97% of those files received zero requests in a month. Where
+shipped for coding-agent or IDE doc indexing: H1 title, optional one-paragraph
+`>` summary, H2 sections of `- [Title](url) — description`, generated from the
+docs source. llms-full.txt has no size limit in the proposal, but large files
+exceed client fetch limits: pick a budget (around 30k tokens) and split by
+section past it. Per-locale llms.txt files should agree with `hreflang` and the
+locale in Markdown paths.
 
 **Markdown negotiation.** Parse `Accept` with q-values: a substring test serves
 Markdown to `text/markdown;q=0`. Send `Vary: Accept` on both variants, and
@@ -197,38 +207,35 @@ Build only the artifacts whose activating surface exists (Which signals
 apply). The formats are in Facts and formats; AGENTS.md belongs to
 context-files.md.
 
-1. **llms.txt.** Serve it at the web root: in Next.js, `public/llms.txt` or an
-   `app/llms.txt/route.ts` handler (a plain file under `app/` is not a route).
-   Write the `>` summary for an agent that reads nothing else, name sections
-   the way developers search (Guides, Concepts, API, Examples), give every
-   link a one-sentence description, and put lower-priority links under
-   `## Optional`. House budget: 5,000 tokens, aiming for 2,000 to 3,500. Add
-   llms-full.txt when the docs run past about ten pages. Done when every link
-   returns the described content without a redirect and the file is inside the
-   budget.
-2. **robots.txt.** Ask the owner for the policy on search, user-initiated
+1. **robots.txt.** Ask the owner for the policy on search, user-initiated
    retrieval and training; none of the three has a default. Write the groups
    into the real `/robots.txt`, the only file crawlers read. A crawler obeys
    only its most specific group, so repeat each `Disallow` it still needs
    inside every named group. Add the `Sitemap:` line. Done when the
    `Content-Signal` line and the allow and block rules state the same policy.
+2. **`.well-known` and capability files** for capabilities that exist: API
+   Catalog (RFC 9727) linking OpenAPI, docs and status; MCP Server Card; Agent
+   Skills index (`SKILL.md` + sha256 digests); OAuth protected-resource
+   metadata; structured feeds; Web Bot Auth key directory. Done when each
+   returns the right `Content-Type`, parses, and every linked resource passes
+   Semantic validation.
 3. **Markdown twins.** Generate the Markdown from the same source as the
    HTML: framework components (MDX callouts, tabs) become plain Markdown and
    every link is absolute. Serve it on `Accept: text/markdown` and at the
    `.md` URL, with `Vary: Accept` on both representations and
-   `x-markdown-tokens` on the Markdown. Put a pointer to `/llms.txt` near the
-   top of every HTML page (server-rendered, outside `<nav>`, may be visually
-   hidden) and at the start of every `.md` page. Render tab and disclosure
-   panels into the HTML and keep words out of `<button>`-only markup. Done
-   when the deployed response carries `Vary: Accept` both cached and uncached
-   (some hosts store `Vary` at build time and ignore the proxy), and
-   `npx afdocs check <url> --checks markdown-content-parity,content-start-position,llms-txt-directive-html,llms-txt-directive-md,markdown-link-portability`
+   `x-markdown-tokens` on the Markdown. Render tab and disclosure panels into
+   the HTML and keep words out of `<button>`-only markup. Done when the
+   deployed response carries `Vary: Accept` both cached and uncached (some hosts
+   store `Vary` at build time and ignore the proxy), and
+   `npx afdocs check <url> --checks markdown-content-parity,content-start-position,markdown-link-portability`
    passes.
-4. **`.well-known` files** for capabilities that exist: API Catalog, MCP
-   Server Card, Agent Skills index, OAuth protected-resource metadata, the
-   Web Bot Auth key directory. Done when each returns the right
-   `Content-Type`, parses, and every linked resource passes Semantic
-   validation.
+4. **llms.txt (optional, developer docs only).** Ship only when the site has
+   substantial developer or API documentation that coding agents index on
+   demand. Serve it at `/llms.txt` (`public/llms.txt` or `app/llms.txt/route.ts`
+   in Next.js), with a `>` summary, H2 sections, one-sentence link descriptions,
+   and lower-priority links under `## Optional` (house budget: 2,000–3,500
+   tokens, cap 5,000). Done when every link returns the described content
+   without a redirect and the file is inside the budget.
 
 ## Templates
 

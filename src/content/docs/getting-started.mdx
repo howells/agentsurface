@@ -1,7 +1,7 @@
 ---
 title: Getting Started
 description: "Choose a route through Agent Surface by goal: make a product usable by agents, assess it, or build agents of your own."
-lastVerified: 2026-10-29
+lastVerified: 2026-12-01
 ---
 
 ## Choose your path
@@ -22,9 +22,9 @@ lastVerified: 2026-10-29
 For an existing product, this order gets the most value earliest:
 
 1. Write accurate context files: `AGENTS.md` and any tool-specific files that import it.
-2. Make content discoverable: robots.txt policy, `llms.txt`, structured data, sitemap and Markdown routes.
+2. Make content discoverable: robots.txt policy, structured data, sitemap, Markdown routes, and public capability links (OpenAPI/API Catalog, Agent Skills, structured feeds; `llms.txt` is optional for developer docs).
 3. Make command output parseable: JSON, stable exit codes and strict input validation.
-4. Publish machine-readable contracts: OpenAPI, schema metadata and tool definitions.
+4. Publish machine-readable contracts: OpenAPI, schema metadata, tool definitions, and webhooks or event streams where state changes matter.
 5. Add recovery paths: RFC 9457 errors, retry guidance, idempotency and trace IDs.
 6. Secure programmatic access: scoped credentials and OAuth protected resource metadata.
 7. Expose tools deliberately: an MCP server with a curated tool set, annotations and approval for risky actions.

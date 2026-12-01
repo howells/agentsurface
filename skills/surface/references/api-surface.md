@@ -25,7 +25,9 @@ from and call correctly.
   on parameters; flat parameter structures.
 - **3**: Arazzo workflows for multi-step tasks, agent extensions that a
   generator or gateway actually maps, an MCP server generated or curated from the
-  spec, and descriptions under roughly 200 tokens per operation (a house
+  spec, documented signed webhooks or event streams (OpenAPI `webhooks`,
+  Standard Webhooks, CDC/PubSub) where state changes matter to subscribing
+  agents, and descriptions under roughly 200 tokens per operation (a house
   heuristic).
 
 N/A when there is no HTTP API.
