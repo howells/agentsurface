@@ -1,7 +1,7 @@
 ---
 title: Observability and Instrumentation
-description: OpenTelemetry GenAI semantic conventions, trace export, Langfuse, Phoenix
-lastVerified: 2026-10-29
+description: OpenTelemetry GenAI semantic conventions, trace export, Langfuse, Phoenix, and agent traffic measurement
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -393,9 +393,17 @@ SELECT count(*) FROM traces WHERE
 GROUP BY attributes."gen_ai.request.model"
 ```
 
+## Agent and Crawler Traffic Measurement
+
+Client-side JavaScript analytics miss most AI crawlers, retrieval bots, and MCP/API agents because they never execute browser scripts. Measure external agent traffic at the **CDN, edge, or server-log layer**, and keep three distinct funnels separate so a spike in bot crawling is never mistaken for real citations or conversions:
+
+- **Verified bot fetches:** track server/CDN requests by verified crawler identity (verified IP ranges or [Web Bot Auth](/docs/authentication/agent-identity#web-bot-auth) HTTP signatures, never raw spoofable `User-Agent` strings alone), separated into training bots, search/retrieval bots, and user-initiated fetchers.
+- **Markdown-twin hit rate and parity:** track the share of agent requests hitting `Accept: text/markdown` or `.md` routes, watch for 404s or 403s on machine-readable endpoints (`openapi.json`, `.well-known/*`, `/mcp`), and alert when Markdown twins drift from canonical HTML facts or prices (see [Content Negotiation](/docs/discovery/content-negotiation#missing-paths-and-representation-parity)).
+- **Fetch-to-task conversion and assistant referrals:** measure independently (1) verified crawler fetches, (2) brand/page citations in AI answers, (3) human referrals arriving from AI assistants, and (4) pages agents only fetch versus endpoints where agents successfully complete tasks. Platforms such as [Profound](https://www.tryprofound.com/) (Agent Analytics) and edge log pipelines automate CDN-level bot verification and referral attribution; see [Evaluation and Observability Catalog](/docs/tooling-catalog/evaluation-and-observability).
+
 ## Template
 
-Instrumentation template: `/templates/cli-and-evals/otel-genai-instrument.ts` - bootstrap code for Traceloop, manual instrumentation, and OTLP export.
+Instrumentation template: `templates/cli-and-evals/otel-genai-instrument.ts` - bootstrap code for Traceloop, manual instrumentation, and OTLP export.
 
 ## References
 
@@ -407,6 +415,6 @@ Instrumentation template: `/templates/cli-and-evals/otel-genai-instrument.ts` - 
 
 ## See also
 
-- `/docs/testing/metrics` - computing pass@k from traces
-- `/docs/testing/red-teaming` - detecting attacks in trace logs
-- `/docs/testing/ci-integration` - monitoring evals in CI
+- [Metrics](/docs/testing/metrics) - computing pass@k from traces
+- [Red-Teaming](/docs/testing/red-teaming) - detecting attacks in trace logs
+- [CI Integration](/docs/testing/ci-integration) - monitoring evals in CI

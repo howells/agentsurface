@@ -1,16 +1,16 @@
 ---
 title: API Surface
 description: HTTP, OpenAPI, and service contracts that agents can discover and call reliably
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
 
-API Surface is the contract layer for HTTP services: OpenAPI, operation semantics, workflow descriptions, extensions, versioning, and event delivery. Use it when agents need to discover or generate calls against a web API without guessing from prose.
+API Surface is the contract layer for HTTP services: OpenAPI, operation semantics, workflow descriptions, extensions, versioning, long-running jobs, test modes, and event delivery. Use it when agents need to discover or generate calls against a web API without guessing from prose.
 
-- **Owns:** HTTP APIs, OpenAPI 3.1/3.2, Arazzo workflows, webhooks, API versioning, and machine-readable service contracts.
+- **Owns:** HTTP APIs, OpenAPI 3.1/3.2, Arazzo workflows, webhooks, API versioning, long-running job contracts, test modes, and machine-readable service contracts.
 - **Does not own:** cross-framework tool registry design; see [Tool Design](/docs/tool-design). MCP protocol servers; see [MCP Servers](/docs/mcp-servers).
-- **Agent-ready means:** complete schemas, stable operation IDs, explicit safety/idempotency semantics, structured errors, and versioned behavior.
+- **Agent-ready means:** complete schemas, stable operation IDs, explicit safety/idempotency semantics, structured errors, isolated test modes, and versioned behavior.
 
 ## Start Here
 
@@ -22,6 +22,8 @@ API Surface is the contract layer for HTTP services: OpenAPI, operation semantic
 - [OpenAPI Extensions](/docs/api-surface/openapi-extensions) - Add agent-facing metadata without breaking the base contract.
 - [API Versioning](/docs/api-surface/api-versioning) - Keep agents pinned to stable behavior.
 - [Webhooks and Events](/docs/api-surface/webhooks-events) - Expose asynchronous state changes agents can react to.
+- [Retrieval and Job Contracts](/docs/api-surface/retrieval-and-job-contracts) - Pagination, durable async job handles, cancellation, and bulk operations.
+- [Test Modes and Sandboxes](/docs/api-surface/test-modes-and-sandboxes) - Isolated test credentials, HTTP dry-run validation, and embedded OAuth installs.
 
 </TextGrid>
 
@@ -36,7 +38,3 @@ API Surface is the contract layer for HTTP services: OpenAPI, operation semantic
 - [Discovery](/docs/discovery) - Public routes that help agents find API specs and catalogs.
 
 </TextGrid>
-
-## Retrieval and lifecycle behavior
-
-[Retrieval and Job Contracts](/docs/api-surface/retrieval-and-job-contracts) covers REST and GraphQL pagination, asynchronous jobs, bulk operations, partial errors, schema completeness, and client compatibility.

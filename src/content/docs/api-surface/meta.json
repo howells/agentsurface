@@ -8,6 +8,7 @@
     "openapi-extensions",
     "api-versioning",
     "webhooks-events",
-    "retrieval-and-job-contracts"
+    "retrieval-and-job-contracts",
+    "test-modes-and-sandboxes"
   ]
 }

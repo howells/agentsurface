@@ -20,13 +20,13 @@ const TOKEN_TYPE_ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token";
  */
 interface TokenExchangeRequest {
   grant_type: "urn:ietf:params:oauth:grant-type:token-exchange";
-  subject_token: string; // JWT of the user authorizing the delegation
-  subject_token_type: "urn:ietf:params:oauth:token-type:jwt";
-  actor_token: string; // JWT of the agent acting on behalf of the user
+  subject_token: string; // Access token (typ: at+jwt) of the user authorizing the delegation
+  subject_token_type: "urn:ietf:params:oauth:token-type:access_token";
+  actor_token: string; // JWT (typ: agent+jwt) of the agent acting on behalf of the user
   actor_token_type: "urn:ietf:params:oauth:token-type:jwt";
   requested_token_type: string; // token-type URN, e.g. TOKEN_TYPE_ACCESS_TOKEN
   audience: string; // Service that will accept the token
-  scope?: string; // Space-separated scopes (narrower than either input token)
+  scope: string; // Non-empty space-separated scopes (narrower than either input token)
   resource?: string; // Optional: specific resource URI
 }
 
@@ -47,24 +47,44 @@ interface TokenExchangeResponse {
  */
 export class TokenExchangeClient {
   private readonly tokenExchangeEndpoint: string;
-  private readonly expectedIssuer: string;
+  private readonly expectedSubjectIssuer: string;
+  private readonly expectedActorIssuer: string;
+  private readonly expectedBrokerAudience: string;
+  private readonly subjectTokenTyp: string;
+  private readonly actorTokenTyp: string;
   private readonly allowedAlgorithms: string[];
   private readonly authorization: string;
-  private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
+  private readonly subjectJwks: ReturnType<typeof createRemoteJWKSet>;
+  private readonly actorJwks: ReturnType<typeof createRemoteJWKSet>;
 
   constructor(opts: {
     tokenExchangeEndpoint: string;
     jwksUri: string;
     expectedIssuer: string;
+    /** Expected audience on tokens presented to the exchange broker. Defaults to tokenExchangeEndpoint. */
+    expectedBrokerAudience?: string;
+    /** Optional separate JWKS and issuer for actor tokens when issued by an agent identity provider. */
+    actorJwksUri?: string;
+    expectedActorIssuer?: string;
+    /** Expected JWT `typ` header values for the selected token profile. */
+    subjectTokenTyp?: string;
+    actorTokenTyp?: string;
     /** This service's OAuth client. RFC 8693 section 2.1 uses normal client authentication. */
     clientId: string;
     clientSecret: string;
     allowedAlgorithms?: string[];
   }) {
     this.tokenExchangeEndpoint = opts.tokenExchangeEndpoint;
-    this.expectedIssuer = opts.expectedIssuer;
+    this.expectedSubjectIssuer = opts.expectedIssuer;
+    this.expectedActorIssuer = opts.expectedActorIssuer ?? opts.expectedIssuer;
+    this.expectedBrokerAudience = opts.expectedBrokerAudience ?? opts.tokenExchangeEndpoint;
+    this.subjectTokenTyp = opts.subjectTokenTyp ?? "at+jwt";
+    this.actorTokenTyp = opts.actorTokenTyp ?? "agent+jwt";
     this.allowedAlgorithms = opts.allowedAlgorithms ?? ["RS256", "ES256"];
-    this.jwks = createRemoteJWKSet(new URL(opts.jwksUri));
+    this.subjectJwks = createRemoteJWKSet(new URL(opts.jwksUri));
+    this.actorJwks = opts.actorJwksUri
+      ? createRemoteJWKSet(new URL(opts.actorJwksUri))
+      : this.subjectJwks;
     // RFC 6749 section 2.3.1: form-encode each credential, then base64 the pair
     this.authorization = `Basic ${Buffer.from(
       `${encodeURIComponent(opts.clientId)}:${encodeURIComponent(opts.clientSecret)}`,
@@ -73,35 +93,64 @@ export class TokenExchangeClient {
 
   /**
    * Validate a JWT before sending it to the token exchange endpoint. This is an
-   * early local check; the authorization server validates both tokens again.
+   * early local check; the authorization server validates both tokens, checks
+   * the delegation policy, and intersects scopes again.
    */
-  private async validateJWT(token: string): Promise<string> {
-    const { payload } = await jwtVerify(token, this.jwks, {
+  private async validateInputToken(
+    token: string,
+    jwks: ReturnType<typeof createRemoteJWKSet>,
+    issuer: string,
+    typ: string,
+  ): Promise<string> {
+    const { payload } = await jwtVerify(token, jwks, {
       algorithms: this.allowedAlgorithms,
-      issuer: this.expectedIssuer,
-      requiredClaims: ["sub"],
+      audience: this.expectedBrokerAudience,
+      issuer,
+      requiredClaims: ["sub", "exp"],
+      typ,
     });
-    return payload.sub!;
+    if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+      throw new Error("Input token is missing a non-empty sub claim");
+    }
+    const cnf = payload.cnf as { jkt?: string } | undefined;
+    if (cnf?.jkt) {
+      throw new Error("DPoP-bound input tokens require a DPoP-aware exchange flow");
+    }
+    return payload.sub;
   }
 
   /**
    * Exchange user token + agent token for a delegated access token
    *
-   * @param subjectToken JWT of the user authorizing the delegation
-   * @param actorToken JWT of the agent acting on behalf of the user
+   * @param subjectToken Access token (`typ: at+jwt`) of the user authorizing the delegation
+   * @param actorToken Agent token (`typ: agent+jwt`) acting on behalf of the user
    * @param audience Service that will consume the exchanged token
-   * @param scope Optional: narrower scope than the input tokens (e.g., 'users:read')
-   * @returns Delegated access token valid for the given audience
+   * @param scope Required non-empty space-separated scopes (narrower than either input token)
+   * @returns Delegated Bearer access token valid for the given audience
    */
   async exchangeToken(
     subjectToken: string,
     actorToken: string,
     audience: string,
-    scope?: string,
+    scope: string,
   ): Promise<TokenExchangeResponse> {
-    // Validate input tokens
-    const userId = await this.validateJWT(subjectToken);
-    const agentId = await this.validateJWT(actorToken);
+    if (!scope.trim()) {
+      throw new Error("scope must be a non-empty space-separated list");
+    }
+
+    // Validate input tokens against their expected issuer, broker audience, and profile `typ`
+    const userId = await this.validateInputToken(
+      subjectToken,
+      this.subjectJwks,
+      this.expectedSubjectIssuer,
+      this.subjectTokenTyp,
+    );
+    const agentId = await this.validateInputToken(
+      actorToken,
+      this.actorJwks,
+      this.expectedActorIssuer,
+      this.actorTokenTyp,
+    );
 
     console.log(
       `[TokenExchange] Exchanging token: user=${userId}, agent=${agentId}, audience=${audience}`,
@@ -114,13 +163,10 @@ export class TokenExchangeClient {
       audience,
       grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
       requested_token_type: TOKEN_TYPE_ACCESS_TOKEN,
+      scope: scope.trim(),
       subject_token: subjectToken,
-      subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+      subject_token_type: TOKEN_TYPE_ACCESS_TOKEN,
     });
-
-    if (scope) {
-      body.append("scope", scope);
-    }
 
     // Send to token exchange endpoint
     const response = await fetch(this.tokenExchangeEndpoint, {
@@ -137,7 +183,25 @@ export class TokenExchangeClient {
       throw new Error(`Token exchange failed (${response.status}): ${errorBody.slice(0, 200)}`);
     }
 
-    const exchanged = (await response.json()) as TokenExchangeResponse;
+    const raw = (await response.json()) as Partial<TokenExchangeResponse>;
+    if (
+      typeof raw.access_token !== "string" ||
+      raw.access_token.length === 0 ||
+      raw.issued_token_type !== TOKEN_TYPE_ACCESS_TOKEN ||
+      raw.token_type?.toLowerCase() !== "bearer" ||
+      typeof raw.expires_in !== "number"
+    ) {
+      throw new Error("Token exchange returned an unexpected token type or shape");
+    }
+
+    const exchanged: TokenExchangeResponse = {
+      access_token: raw.access_token,
+      expires_in: raw.expires_in,
+      issued_token_type: TOKEN_TYPE_ACCESS_TOKEN,
+      token_type: "Bearer",
+      ...(raw.scope ? { scope: raw.scope } : {}),
+      ...(raw.refresh_token ? { refresh_token: raw.refresh_token } : {}),
+    };
 
     console.log(
       `[TokenExchange] Token exchanged successfully, expires in ${exchanged.expires_in}s`,

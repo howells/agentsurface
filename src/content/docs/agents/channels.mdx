@@ -1,7 +1,7 @@
 ---
 title: Channels
-description: Reaching users on Slack, WhatsApp, Telegram, and other messaging surfaces - one agent core, thin platform adapters, and conversation continuity across replies and notifications.
-lastVerified: 2026-10-29
+description: Reaching users on Slack, WhatsApp, Telegram, SMS/iMessage, and real-time voice - one agent core, thin platform adapters, and bound conversation continuity.
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -33,27 +33,37 @@ The core agent takes a `platform` parameter that only affects which block `build
 
 A hand-built bot layer per platform - normalize webhook events, forward to the agent over HTTP, write the reverse path back - owned most of the bugs at the seam. That has moved inside the frameworks. The current pattern is a channel adapter configured on the agent itself, with the framework mounting the webhook route and handling platform-shaped work (signature verification, thread/message identity, streaming into an editable message, interactive components).
 
-Two shipped reference points: Mastra documents channels as an agent capability for platforms including Slack, Microsoft Teams, Discord, Telegram, and WhatsApp, with further platforms through compatible Chat SDK adapters - the exact native-versus-adapter split was not re-verified on 2026-10-29, so check Mastra's channel reference before relying on a platform. Vercel's [Chat SDK](https://chat-sdk.dev/) targets Slack, Microsoft Teams, Google Chat, Discord, Telegram, WhatsApp, GitHub, and Linear through one adapter interface, usable standalone or as a layer a framework builds on; it also documents Vercel Connect Slack authentication and an eve integration. [eve](https://github.com/vercel/eve), Vercel's filesystem-first durable-agent framework (pre-1.0), declares channels next to instructions, tools, skills, and schedules.
+Two shipped reference points: Mastra provides channel adapters for platforms such as Slack, Microsoft Teams, Discord, Telegram, and WhatsApp (plus compatible Chat SDK adapters). Vercel's [Chat SDK](https://chat-sdk.dev/) targets Slack, Microsoft Teams, Google Chat, Discord, Telegram, WhatsApp, GitHub, and Linear through one adapter interface, usable standalone or as a layer a framework builds on; it also documents Vercel Connect Slack authentication and an eve integration. [eve](https://github.com/vercel/eve), Vercel's filesystem-first durable-agent framework (pre-1.0), declares channels next to instructions, tools, skills, and schedules. For programmatic iMessage/SMS/RCS delivery via API and webhooks, teams commonly pair the same thin-adapter pattern with providers such as [Sendblue](https://sendblue.com/).
 
-Platform-side changes as of 2026-10-29: Slack's agent surface now covers app threads, streaming, suggested prompts, Slackbot skills, and MCP integrations ([Slack AI docs](https://docs.slack.dev/ai/)). Microsoft's former Teams AI Library entry point now documents the Teams SDK, for TypeScript, C#, and Python ([Teams SDK docs](https://learn.microsoft.com/en-us/microsoftteams/platform/teams-ai-library/welcome)).
+Platform-side changes: Slack's agent surface covers app threads, streaming, suggested prompts, Slackbot skills, and MCP integrations ([Slack AI docs](https://docs.slack.dev/ai/)). Microsoft's Teams SDK supports TypeScript, C#, and Python ([Teams SDK docs](https://learn.microsoft.com/en-us/microsoftteams/platform/teams-ai-library/welcome)).
 
 The tradeoff is real: in-framework adapters collapse the seam and stop you re-solving thread identity per platform, at the cost of coupling your conversational surface to the framework's release cadence. Two things stay yours regardless of which adapter layer you pick: platform session rules (WhatsApp's 24-hour free-form reply window is the usual one - outside it, only pre-approved template messages are allowed) and the notification continuity below.
 
+## Real-Time Voice and Multimodal Channels
+
+Voice and video channels (for example [LiveKit Agents](https://docs.livekit.io/agents/), where the agent joins a WebRTC room as a participant with scoped room token grants) invert the usual text latency budget: a 2-second silence feels broken. Use a fast/slow split — a low-latency conversational turn loop handles speech and barge-in immediately while delegating heavy tool calls or multi-step reasoning asynchronously — and require explicit spoken confirmation (or an out-of-band mobile/chat approval card) bound to a specific action ID before executing destructive or financial operations. See [Session Control](/docs/agentic-ui/session-control#real-time-media-turns-and-interruption) for turn-ID and late-effect suppression rules.
+
 ## Notification-to-Conversation Continuity
 
-When a user replies to a notification ("Order #123 needs approval" → "Approve it"), the agent needs to know what "it" refers to. Store a short-lived context record per user at the moment the notification fires, and inject it when they reply:
+When a user replies to a notification ("Order #123 needs approval" → "Approve it"), a bare per-user cache is unsafe: if two notifications arrive back to back, a free-text "Approve it" can accidentally confirm the newer, unintended action. Bind every actionable notification to a verified principal, tenant, thread/message ID, explicit `actionId`, expiry, and atomic single-use consumption:
 
 ```typescript
-interface NotificationContext {
-  eventType: string;
-  entityIds: string[];
-  summary: string; // "Order #123 from Alice needs approval"
-  action?: string; // "approve", "review", "send"
-  suggestedPrompts?: string[];
+interface PendingChannelAction {
+  actionId: string; // e.g. "act_01J..." — echoed in button payload or reply reference
+  tenantId: string;
+  principalId: string; // verified user identity, never a spoofable display name
+  channel: string;
+  threadId: string;
+  messageId: string; // notification message that replies must reference
+  entityId: string;
+  operation: string; // "approve_order"
+  inputHash: string; // canonical hash of the proposed action parameters
+  expiresAt: string; // ISO-8601 expiry
+  consumedAt?: string; // atomic compare-and-set on execution
 }
 ```
 
-Store it keyed by user with a short TTL (24 hours is typical), in a fast store (Redis) with a database fallback for durability across restarts. On reply, retrieve it and inject a line into the prompt or message history - `The user was just notified: {summary}. Their message below is in response to it.` - then clear it once the reply is processed so a later, unrelated reply does not reuse stale context.
+Prefer native interactive controls (signed Slack/Teams buttons carrying `actionId`) or explicit reply-to-message references (`replyTo === messageId`) over free-text matching. When a user sends an ambiguous free-text "Approve it" while more than one pending action is open — or when the action has expired — do **not** guess: list the pending items with their short IDs and ask the user to confirm the exact one. Atomically mark `consumedAt` **in the same transaction as recording a durable execution intent (or outbox job)** so a crash between marking the approval consumed and dispatching the side effect cannot silently drop an approved action, and re-verify the user's current grant before executing.
 
 **Batch by urgency.** Not every event deserves an immediate notification: a receipt match a user just uploaded wants instant confirmation, but new-transaction or invoice-paid events should batch into a single summary over a 10-60 minute window to avoid notification spam. Schedule user-facing digests relative to _their_ local timezone, not server UTC.
 

@@ -1,7 +1,7 @@
 ---
 title: Webhooks and Events for Agents
 description: Designing webhook schemas and event payloads that agents can route, deduplicate, and act on reliably
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -47,10 +47,11 @@ webhooks:
             example:
               event_type: "order.created"
               event_id: "evt_01HV3K8MNPQR"
-              created_at: "2024-03-15T14:22:00Z"
-              idempotency_key: "ord_01HV3K8M-created-1710511320"
+              created_at: "2026-10-15T14:22:00Z"
+              idempotency_key: "evt_01HV3K8MNPQR"
               data:
                 id: "ord_01HV3K8M"
+                version: 1
                 status: "pending"
                 customer_id: "cust_xyz"
                 total: 149.99
@@ -219,7 +220,7 @@ This allows an agent framework that receives any event payload to look up the co
 
 ### Idempotency Keys
 
-Webhook delivery systems guarantee at-least-once delivery. Agents must handle duplicate events without creating duplicate side effects. Standard Webhooks does not require a separate idempotency key: its `webhook-id` identifies the message and stays the same across retries, so it can be the deduplication key, and CloudEvents similarly deduplicates on `source` plus `id`. If you prefer a body-level key, extend the `BaseEvent` schema above with an `idempotency_key`, required on every event payload (a house envelope design):
+Webhook delivery systems typically aim for at-least-once delivery with retries, so agents must handle duplicate events without creating duplicate side effects — and delivery can still fail permanently if retries are exhausted, so agents must reconcile against the authoritative API on gaps or timeouts. Standard Webhooks does not require a separate idempotency key: its `webhook-id` identifies the message and stays the same across retries, so it can be the deduplication key, and CloudEvents similarly deduplicates on `source` plus `id`. If you prefer a body-level key, extend the `BaseEvent` schema above with an `idempotency_key`, required on every event payload (a house envelope design):
 
 ```yaml
 components:
@@ -237,9 +238,11 @@ components:
         idempotency_key:
           type: string
           description: >
-            Stable key for deduplication. Agents should track processed
-            idempotency_keys to avoid reprocessing delivered events.
-            Format: {resource_id}-{event_type}-{unix_timestamp}
+            Stable, unique key for deduplication generated once when the domain
+            event is recorded (for example a UUIDv7/ULID or `{event_id}`). Never
+            derive this from a delivery timestamp, which changes on retries or
+            collides on concurrent events. Agents should track processed keys to
+            ignore duplicate deliveries.
         created_at:
           type: string
           format: date-time
@@ -285,10 +288,12 @@ webhooks:
       operationId: webhook_order_created
       description: >
         Signed per the Standard Webhooks spec (standardwebhooks.com). Verify
-        webhook-signature before processing: HMAC-SHA256("{webhook-id}.{webhook-timestamp}.{body}",
-        secret), base64-encoded, compared against each v1 value in the
-        space-delimited webhook-signature header. Reject deliveries where
-        webhook-timestamp is outside your replay-tolerance window.
+        webhook-signature before processing: compute
+        HMAC-SHA256("{webhook-id}.{webhook-timestamp}.{raw_body}", secret),
+        base64-encode it, and compare it in constant time (e.g.
+        crypto.timingSafeEqual on equal-length buffers) against each v1 value
+        in the space-delimited webhook-signature header. Reject deliveries
+        where webhook-timestamp is outside your replay-tolerance window.
       parameters:
         - name: webhook-id
           in: header
@@ -361,7 +366,7 @@ webhooks:
 
 ### Including State Snapshots
 
-Include the full resource state at the time of the event, rather than only the changed fields. Agents should not need to make a follow-up API call to get the current state after receiving an event.
+Include the full resource state **at the time of the event**, rather than only the changed fields, so agents can inspect what changed without an immediate lookup. Distinguish event-time state from live current state, though: delayed or out-of-order deliveries can arrive after newer mutations have already committed. Carry a monotonic `version` (or `sequence`) on the resource snapshot, and have agents fetch the authoritative current state (or pass `If-Match`) before performing a follow-up mutation.
 
 ```yaml
 components:
@@ -370,17 +375,22 @@ components:
       allOf:
         - $ref: "#/components/schemas/BaseEvent"
         - type: object
+          required: [data]
           properties:
             event_type:
               type: string
               const: "order.status_changed"
             data:
               type: object
-              required: [order, previous_status, new_status]
+              required: [order, order_version, previous_status, new_status]
               properties:
-                # Full state snapshot - agent does not need to call get_order
+                # Event-time state snapshot (includes monotonic `version`) - inspect immediately; verify version/current state before mutating
                 order:
                   $ref: "#/components/schemas/Order"
+                order_version:
+                  type: integer
+                  minimum: 1
+                  description: Monotonic resource version at the time of this transition; ignore stale out-of-order deliveries with a lower version
                 previous_status:
                   type: string
                   enum: [pending, processing, shipped, delivered, cancelled]
@@ -471,7 +481,7 @@ paths:
 - [ ] A `discriminator` is configured on the union event schema
 - [ ] Signatures follow Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`), not a bespoke header scheme
 - [ ] Signature verification rejects deliveries outside the replay-tolerance window
-- [ ] State snapshots are included in event payloads (agents should not need follow-up calls)
+- [ ] Event-time state snapshots and monotonic resource versions are included in event payloads (inspect without a lookup; re-verify current state or pass `If-Match` before mutating)
 - [ ] Every emitted event type is listed in the spec
 - [ ] Event schemas are versioned with a `schema_version` field
 - [ ] Webhook registration endpoint is documented in `paths`

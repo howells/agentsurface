@@ -40,6 +40,7 @@ export interface FlagSchema {
   default?: unknown;
   enum?: string[];
   format?: string;
+  variadic?: boolean;
 }
 
 export interface ArgSchema {
@@ -47,6 +48,9 @@ export interface ArgSchema {
   type: "string";
   required: boolean;
   description: string;
+  default?: unknown;
+  enum?: string[];
+  variadic?: boolean;
 }
 
 /** What commander cannot infer for a command, keyed by its full name ("user create"). */
@@ -82,6 +86,7 @@ export interface CommandNode {
 export interface CliSchema {
   name: string;
   version: string;
+  flags: FlagSchema[];
   commands: CommandNode[];
   exit_codes: Record<string, string>;
 }
@@ -137,6 +142,8 @@ function describeFlags(cmd: Command, extras: CommandExtras): FlagSchema[] {
       required: opt.mandatory,
       description: opt.description,
       ...(opt.defaultValue === undefined ? {} : { default: opt.defaultValue }),
+      ...(opt.argChoices?.length ? { enum: [...opt.argChoices] } : {}),
+      ...(opt.variadic ? { variadic: true } : {}),
       ...overrides[name],
     };
   });
@@ -148,6 +155,9 @@ function describeArgs(cmd: Command): ArgSchema[] {
     type: "string",
     required: arg.required,
     description: arg.description,
+    ...(arg.defaultValue === undefined ? {} : { default: arg.defaultValue }),
+    ...(arg.argChoices?.length ? { enum: [...arg.argChoices] } : {}),
+    ...(arg.variadic ? { variadic: true } : {}),
   }));
 }
 
@@ -186,6 +196,7 @@ export function describeProgram(program: Command, extras: CommandExtras = {}): C
   return {
     name: program.name(),
     version,
+    flags: describeFlags(program, extras),
     commands: program.commands.map((cmd) => describeNode(cmd, extras)),
     exit_codes: EXIT_CODES,
   };
@@ -198,40 +209,61 @@ function printAndExit(value: unknown): void {
   });
 }
 
-/** Register `<cli> describe`. */
+/** Register `<cli> describe` (accepting optional `--json` for consistency with other commands). */
 export function addDescribeCommand(program: Command, extras: CommandExtras = {}): void {
   program
     .command("describe")
     .description("Print every command, flag and type as JSON")
+    .option("--json", "Output JSON (default)")
     .action(() => {
       printAndExit(describeProgram(program, extras));
     });
 }
 
 /**
- * Answer `--help --json` before commander prints its text help. Call this ahead of
- * `program.parseAsync(argv)`; it returns true when it has handled the request.
- * With no command named, it prints the whole tree.
+ * Configure `--help --json` across the entire command tree by wrapping each
+ * command's `outputHelp` hook. Leaves option definitions untouched (so a root
+ * `--json` never shadows a subcommand's `--json`), preserves any existing
+ * `configureHelp` settings (such as `showGlobalOptions`), bypasses `addHelpText`
+ * banners when emitting JSON, and relies exclusively on Commander's own parser
+ * for flags, variadics, negative numbers, `--`, and `enablePositionalOptions()`.
+ * Call after registering all subcommands and before `parseCli(program)` /
+ * `program.parseAsync()`.
  */
-export function handleJsonHelp(
-  program: Command,
-  argv: string[] = process.argv.slice(2),
-  extras: CommandExtras = {},
-): boolean {
-  if (!argv.includes("--json") || !(argv.includes("--help") || argv.includes("-h"))) {
-    return false;
-  }
-  let target = program;
-  for (const word of argv) {
-    const next = target.commands.find((cmd) => cmd.name() === word);
-    if (next) {
-      target = next;
+export function enableJsonHelp(program: Command, extras: CommandExtras = {}): void {
+  const install = (cmd: Command): void => {
+    const originalOutputHelp = cmd.outputHelp.bind(cmd);
+    cmd.outputHelp = ((context?: { error: boolean } | ((str: string) => string)): void => {
+      const isError = typeof context === "object" && context !== null && context.error;
+      if (isError) {
+        originalOutputHelp(context);
+        return;
+      }
+      const dashDash = cmd.args.indexOf("--");
+      const beforeDash = dashDash === -1 ? cmd.args : cmd.args.slice(0, dashDash);
+      const wantsJson = Boolean(cmd.optsWithGlobals().json) || beforeDash.includes("--json");
+      if (!wantsJson) {
+        originalOutputHelp(context as never);
+        return;
+      }
+      const schema =
+        cmd === program ? describeProgram(program, extras) : describeCommand(cmd, extras);
+      const raw = `${JSON.stringify(schema)}\n`;
+      const text = typeof context === "function" ? context(raw) : raw;
+      const output = cmd.configureOutput();
+      if (output.writeOut) {
+        output.writeOut(text);
+      } else {
+        process.stdout.write(text);
+      }
+    }) as Command["outputHelp"];
+
+    for (const sub of cmd.commands) {
+      install(sub);
     }
-  }
-  printAndExit(
-    target === program ? describeProgram(program, extras) : describeCommand(target, extras),
-  );
-  return true;
+  };
+
+  install(program);
 }
 
 /**
@@ -240,7 +272,7 @@ export function handleJsonHelp(
  * ```typescript
  * import { Command } from 'commander';
  * import { z } from 'zod';
- * import { addDescribeCommand, handleJsonHelp } from './cli-schema';
+ * import { addDescribeCommand, enableJsonHelp } from './cli-schema';
  *
  * const User = z.object({ id: z.string(), name: z.string(), email: z.email().nullable() });
  *
@@ -262,9 +294,8 @@ export function handleJsonHelp(
  * };
  *
  * addDescribeCommand(program, extras);
- * if (!handleJsonHelp(program, process.argv.slice(2), extras)) {
- *   await parseCli(program); // from ./cli-envelope
- * }
+ * enableJsonHelp(program, extras);
+ * await parseCli(program); // from ./cli-envelope
  * ```
  *
  * ```bash

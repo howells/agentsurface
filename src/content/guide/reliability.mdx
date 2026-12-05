@@ -16,11 +16,11 @@ A human running into a confusing error will poke around, guess, maybe phone supp
 
 A few pieces of vocabulary are unavoidable here, so it's worth being precise about them once.
 
-An [**idempotency key**](/docs/error-handling/idempotency) is a unique tag the agent attaches to a request that changes something - places an order, issues a refund, creates a record. If the same request arrives twice with the same key, because the network dropped the first response, your system recognizes it and returns the original result instead of doing the work again. It's the single mechanism that turns "retrying after a failure" from a gamble into a safe default.
+An [**idempotency key**](/docs/error-handling/idempotency) is a unique tag the agent attaches to a request that changes something - places an order, issues a refund, creates a record. Backed by transactional storage (or a stable downstream idempotency key and reconciliation for external calls), it lets your system recognize a retry and return the original result instead of doing the work twice. It is the single mechanism that turns retrying after a dropped connection from a gamble into a safe default.
 
 A [**rate limit**](/docs/error-handling/retry-patterns) is simply the cap on how many requests you'll accept from one caller in a given period, so one integration can't overwhelm your service. What matters for agents is whether you tell them about it in a form they can act on: how many requests they have left, and how long to wait before trying again. Told correctly, an agent waits and then succeeds. Told poorly, it either gives up too early or keeps hammering a service that's already struggling.
 
-A **background job** is any piece of work that doesn't finish within a single request - generating a report, processing a bulk upload, fulfilling an order that touches a warehouse system. Agents need a way to ask "is this still running, did it finish, did it fail" after the fact, because an agent that walked away and can't check back in is an agent that can't tell the customer what happened.
+A [**background job**](/docs/api-surface/retrieval-and-job-contracts) is any piece of work that doesn't finish within a single request - generating a report, processing a bulk upload, fulfilling an order that touches a warehouse system. Give the agent a durable job handle, a status endpoint, a signed completion event (webhook), a cancel endpoint, and per-item partial-failure details so it can resume, cancel, or report partial progress cleanly even hours later.
 
 [**API versioning**](/docs/api-surface/api-versioning) is your commitment about how long an integration will keep working unchanged. Agents don't read your changelog. If you rename a field or change what a status code means, every agent still calling the old way breaks silently, and it stays broken until someone on your team notices and fixes the integration by hand - which can take far longer than a human developer updating their own code.
 
@@ -28,7 +28,7 @@ A **background job** is any piece of work that doesn't finish within a single re
 
 Two things pay for themselves before anything else on this list. First, make your [error messages](/docs/error-handling/errors-for-agents) specific enough that an agent can act on them: name which field was wrong, why, what to send instead, and whether the failure is worth retrying at all. "Something went wrong" tells it nothing. Second, put idempotency protection on anything that creates or changes data. That second one is the sharpest exposure on this whole list - it's the direct line between a dropped connection and a customer being charged twice, and it's usually a modest change to add once you decide to do it. Rate limits, job status, and versioning matter, but they mostly protect you from friction and slow degradation. Bad errors and unsafe retries are the ones that turn into a call from an angry customer.
 
-This connects directly to how agents judge whether a task finished - see the guide's usability area for what a confirmed result should look like on your side.
+This connects directly to how agents judge whether a task finished - see [Usability](/guide/usability) for what a confirmed result should look like on your side.
 
 ## How to tell it's working
 

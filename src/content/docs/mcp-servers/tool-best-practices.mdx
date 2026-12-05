@@ -1,7 +1,7 @@
 ---
 title: Tool Definition Best Practices
-description: The MCP-specific mechanics of tool definitions - schema typing, the outputSchema contract, response leanness, and the isError pattern
-lastVerified: 2026-10-29
+description: The MCP-specific mechanics of tool definitions - schema typing, the outputSchema contract, response leanness, dynamic discovery, and the isError pattern
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -184,6 +184,18 @@ return {
 ```
 
 Each extra field in a response consumes tokens in the agent's context window. Over many tool calls in a long session, this adds up. A response that is five times larger than necessary is five times more expensive and may cause context truncation in long-running agents.
+
+## Dynamic Tool Discovery at Scale
+
+When a platform exposes hundreds or thousands of capabilities (such as an automation marketplace, connector catalog, or multi-tenant SaaS surface), returning every definition from `tools/list` blows up the client's context window and degrades selection accuracy. Use the **search → inspect versioned schema → invoke** meta-tool pattern (popularized in production by servers like [Apify MCP](https://docs.apify.com/mcp)):
+
+1. **Expose a small static entry set** (typically 3–5 tools): `search_capabilities`, `inspect_capability_schema`, `invoke_capability` (or dynamic registration), plus a paginated output reader (`get_result_items`).
+2. **Return versioned schemas on demand.** `inspect_capability_schema` returns the target tool's JSON Schema, constraints, pricing/risk metadata, and a `schema_version` or hash.
+3. **Scope discovery to the verified principal.** Filter search results and cached schemas by the caller's tenant and granted scopes so an agent never discovers or caches tools it is not permitted to invoke.
+4. **Handle schema drift explicitly.** If a tool's schema or a caller's grant changes between discovery and invocation, reject the stale call with a structured `isError: true` error (`schema_mismatch` + current `schema_version`) telling the agent to re-run `inspect_capability_schema`. When a server dynamically promotes tools into the live catalog, emit `notifications/tools/list_changed` (delivered over `subscriptions/listen` in `2026-07-28`) so subscribed clients refresh cleanly.
+5. **Keep large outputs out of the tool return.** Route bulky scrape or query outputs to a paginated handle/dataset with `--fields`/projection support rather than dumping raw HTML or multi-megabyte JSON into `content`.
+
+See [Tool Curation](/docs/tool-design/tool-curation#dynamic-tool-selection) for client- and provider-side deferred loading (`defer_loading`, `activeTools`).
 
 ## The isError Pattern
 

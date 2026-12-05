@@ -1,7 +1,7 @@
 ---
 title: Schema Introspection
 description: Enabling agents to discover CLI commands, parameters, and types at runtime without pre-loaded documentation
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -91,20 +91,17 @@ This makes the parameter contract machine-readable without requiring a separate 
 
 ## The `describe` Command
 
-For deeper introspection, provide a dedicated `describe` command (or `schema`, or `inspect`) at the top level and on every subgroup:
+For full-tree introspection, provide a root `describe` command (or `schema`, or `inspect`) for the entire CLI tree and pair it with per-command `--help --json` for single commands:
 
 ```bash
-# Describe the full CLI
+# Describe the full CLI (nested command tree, flags, args, choices, variadic flags, exit codes)
 mytool describe
 
-# Describe a command group
-mytool user describe
-
-# Describe a specific command
-mytool user create describe
+# Describe a specific command without dumping the whole tree
+mytool user create --help --json
 ```
 
-The describe command returns a structured schema document covering the command tree, all parameters, types, required status, defaults, enums, and relationships between commands.
+The root `describe` command returns a structured schema document covering the command tree, all parameters, types, required status, defaults, choices (`enum`), variadic arity (`variadic: true`), return schemas, and the CLI's documented `exit_codes` map (matching `templates/cli-and-evals/cli-schema.ts`).
 
 ```bash
 $ mytool describe --json

@@ -1,7 +1,7 @@
 ---
 title: OAuth 2.1 for Agents
-description: Client Credentials grant, PKCE, token caching, and JWT validation for M2M auth
-lastVerified: 2026-10-29
+description: Client Credentials grant, PKCE, Device Grant, token caching, and JWT validation for agent auth
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -213,6 +213,20 @@ grant_type=authorization_code
 ```
 
 PKCE ([RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636)) is mandatory in OAuth 2.1 even for confidential clients. It prevents authorization-code interception attacks.
+
+## Device Authorization Grant (RFC 8628) for CLIs and Headless Agents
+
+When an agent or CLI runs in a terminal, SSH session, or container with no local browser callback listener, use the **OAuth 2.0 Device Authorization Grant (RFC 8628)** instead of asking users to copy-paste static API keys into environment variables:
+
+1. The CLI or agent requests a device code and short user code (`POST /oauth/device_authorization`).
+2. It prints the verification URI and user code to stderr so a human can complete login and scope consent in any browser.
+3. The CLI polls the token endpoint (`grant_type=urn:ietf:params:oauth:grant-type:device_code`) respecting the server's `interval` and `slow_down` response until consent completes, then stores the resulting short-lived token and refresh token in the host keychain or broker.
+
+For unattended background agents that need out-of-band human sign-off on a specific high-risk action rather than an initial CLI login, use **OpenID Connect CIBA** (Client-Initiated Backchannel Authentication) — see [Human Approval](/docs/tool-design/human-approval#4-out-of-band-approval-ciba).
+
+## Embedded OAuth App Installations
+
+For B2B and multi-tenant platforms (EHRs, clearinghouses, accounting or commerce systems), replace manual API-key and SFTP credential copy-paste with embedded OAuth app installs bound to the verified tenant, initiating principal, PKCE verifier, and anti-CSRF `state`. See [Test Modes and Sandboxes](/docs/api-surface/test-modes-and-sandboxes#embedded-oauth-app-installs) for the full installation, self-provisioning, and test-environment isolation contract.
 
 ## Checklist
 

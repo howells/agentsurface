@@ -1,7 +1,7 @@
 ---
 title: Transport Selection
 description: Choosing and configuring the right transport for your MCP server deployment
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -159,10 +159,13 @@ app.listen(3000);
   `Mcp-Session-Id` header disappears, the GET endpoint that carried the server-to-client stream is
   replaced by a `subscriptions/listen` request, and the DELETE endpoint that terminated a session
   has nothing left to terminate. Cross-call state moves to explicit server-minted handles that the
-  client passes back as ordinary tool arguments. POSTs also gain two required headers, `Mcp-Method`
-  and `Mcp-Name` (SEP-2243), with custom headers namespaced under `x-mcp-header`. The code above is
-  the correct shape for `2025-11-25` and the v1 SDK; the stateless pattern in the next section is
-  the one that matches the current revision, so prefer it for new servers.
+  client passes back as ordinary tool arguments. Streamable HTTP JSON-RPC requests (SEP-2243)
+  require `MCP-Protocol-Version` and `Mcp-Method` on every request, and `Mcp-Name` on `tools/call`,
+  `resources/read`, and `prompts/get` (notification header rules belong to the applicable
+  extension). Tool schema properties marked with `x-mcp-header` mirror into `Mcp-Param-*` headers,
+  and servers reject header/body mismatches with HTTP 400. The code above is the correct shape for
+  `2025-11-25` and the v1 SDK; the stateless pattern in the next section is the one that matches the
+  current revision, so prefer it for new servers.
 </Callout>
 
 ## Stateless Mode for Horizontal Scaling

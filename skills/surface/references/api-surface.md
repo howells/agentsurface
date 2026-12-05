@@ -22,13 +22,17 @@ from and call correctly.
   operationIds missing on >30% of operations, no examples, nested parameters.
 - **2**: Descriptions say when to use the operation, what to use instead and
   its prerequisites; operationId on every operation; exhaustive enums; examples
-  on parameters; flat parameter structures.
+  on parameters; flat parameter structures; isolated test mode / sandbox or
+  HTTP dry-run documented for mutating surfaces where real money, messages or
+  customer state are affected.
 - **3**: Arazzo workflows for multi-step tasks, agent extensions that a
   generator or gateway actually maps, an MCP server generated or curated from the
   spec, documented signed webhooks or event streams (OpenAPI `webhooks`,
   Standard Webhooks, CDC/PubSub) where state changes matter to subscribing
-  agents, and descriptions under roughly 200 tokens per operation (a house
-  heuristic).
+  agents, durable long-running job contracts (idempotent creation, status URL
+  with `Retry-After`, cancellation, completion event, partial-failure schema)
+  where work outlives a request, and descriptions under roughly 200 tokens per
+  operation (a house heuristic).
 
 N/A when there is no HTTP API.
 
@@ -43,10 +47,16 @@ N/A when there is no HTTP API.
 - With no spec, derive the surface from routes (`app/**/route.ts`,
   `router.get(`, `@app.get(`, `@Get(`, `HandleFunc`) and score 0.
 - Arazzo: `*.arazzo.yaml|json`.
-- For collections, jobs and bulk operations: who may read or cancel a job,
-  continuation, limits, partial failure and terminal state. Test two pages, an
-  empty result, an invalid cursor and data changing between pages. Compare the
-  declared success and error schemas with real responses.
+- For collections, jobs and bulk operations: idempotent job creation, stable
+  job/event IDs, monotonic versions, cancellation vs completion race behavior,
+  post-revocation reauthorization, continuation, limits, per-item partial
+  failure and terminal state. Test two pages, an empty result, an invalid cursor
+  and data changing between pages. Compare the declared success and error
+  schemas with real responses.
+- For mutating APIs: isolated test-mode credentials/sandbox, fidelity limits,
+  HTTP dry-run / validate-only bound to input + resource version, and embedded
+  OAuth app install flows where multi-tenant installs would otherwise require
+  manual key/SFTP copy-paste.
 
 ## The house way
 

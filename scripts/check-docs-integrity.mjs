@@ -581,6 +581,108 @@ for (const root of retiredScanRoots) {
   }
 }
 
+// Rubric <-> skill reference parity & prose hygiene checks.
+//
+// Prevents the published scoring rubric (scoring/rubric.mdx) and the surface
+// skill's per-dimension references from silently drifting apart on critical
+// invariants, and rejects leaked verification-log prose in published docs.
+const parityIssues = [];
+const rubricContent = fs.readFileSync(path.join(docsRoot, "scoring/rubric.mdx"), "utf-8");
+const skillMdContent = fs.readFileSync(path.join(skillsRoot, "SKILL.md"), "utf-8");
+const scaffoldRefContent = fs.readFileSync(
+  path.join(referencesRoot, "scaffold-workflow.md"),
+  "utf-8",
+);
+const mcpRefContent = fs.readFileSync(path.join(referencesRoot, "mcp-servers.md"), "utf-8");
+const cliRefContent = fs.readFileSync(path.join(referencesRoot, "cli-design.md"), "utf-8");
+const retRefContent = fs.readFileSync(path.join(referencesRoot, "retrievability.md"), "utf-8");
+const authRefContent = fs.readFileSync(path.join(referencesRoot, "authentication.md"), "utf-8");
+const errRefContent = fs.readFileSync(path.join(referencesRoot, "error-handling.md"), "utf-8");
+const toolRefContent = fs.readFileSync(path.join(referencesRoot, "tool-design.md"), "utf-8");
+
+function extractDimensionSection(markdown, dimensionNumber) {
+  const start = new RegExp(`^## Dimension ${dimensionNumber}:`, "m").exec(markdown);
+  if (!start) {
+    return "";
+  }
+  const rest = markdown.slice(start.index);
+  const next = /\n## /m.exec(rest.slice(1));
+  return next ? rest.slice(0, next.index + 1) : rest;
+}
+
+const dim2 = extractDimensionSection(rubricContent, 2);
+const dim3 = extractDimensionSection(rubricContent, 3);
+const dim5 = extractDimensionSection(rubricContent, 5);
+const dim6 = extractDimensionSection(rubricContent, 6);
+const dim7 = extractDimensionSection(rubricContent, 7);
+const dim10 = extractDimensionSection(rubricContent, 10);
+
+const parityPairs = [
+  ["MCP 2026-07-28 revision", dim3, mcpRefContent, /2026-07-28/],
+  [
+    "MCP deprecated roots, sampling, or logging excluded",
+    dim3,
+    mcpRefContent,
+    /no\s+deprecated\s+roots,\s+sampling,\s+or\s+logging/i,
+  ],
+  [
+    "MCP dynamic discovery exception",
+    dim3,
+    mcpRefContent,
+    /search\s*→\s*inspect\s+versioned\s+schema\s*→\s*invoke/i,
+  ],
+  [
+    "Tool Design dynamic discovery pattern",
+    dim7,
+    toolRefContent,
+    /search\s*→\s*inspect\s+versioned\s+schema\s*→\s*invoke/i,
+  ],
+  ["CLI raw payload & fields on level 3", dim2, cliRefContent, /--payload[\s\S]*--fields/],
+  [
+    "Error Handling level 3 idempotency & conditional rate-limit headers",
+    dim6,
+    errRefContent,
+    /where\s+rate\s+limiting\s+applies[\s\S]*Idempotency-Replayed:\s*true/i,
+  ],
+  [
+    "Retrievability abstention, degraded status & tenant cap",
+    dim10,
+    retRefContent,
+    /insufficient_evidence[\s\S]*degraded[\s\S]*another\s+tenant's/i,
+  ],
+  [
+    "Auth owner-tied principal lifecycle",
+    dim5,
+    authRefContent,
+    /owner-tied\s+agent\s+principal\s+lifecycle/i,
+  ],
+  [
+    "Scaffold init optional llms.txt parity",
+    skillMdContent,
+    scaffoldRefContent,
+    /optional[\s\S]*llms\.txt[\s\S]*developer/i,
+  ],
+];
+
+for (const [label, docText, refText, pattern] of parityPairs) {
+  if (!pattern.test(docText) || !pattern.test(refText)) {
+    parityIssues.push(`Rubric/skill drift detected for "${label}"`);
+  }
+}
+
+const LEAKED_LOG_PATTERN =
+  /\b(?:not re-confirmed|not re-verified|not re-checked|Earlier notes said)\b/i;
+for (const file of mdxFiles) {
+  const content = fs.readFileSync(file, "utf-8");
+  const match = LEAKED_LOG_PATTERN.exec(content);
+  if (match) {
+    const line = content.slice(0, match.index).split("\n").length;
+    parityIssues.push(
+      `${path.relative(repoRoot, file)}:${line} — verification-log prose leaked into published doc: "${match[0]}"`,
+    );
+  }
+}
+
 if (freshnessIssues.length > 0) {
   console.warn("Freshness warnings:");
   for (const issue of freshnessIssues) {
@@ -597,7 +699,8 @@ if (
   retiredIssues.length === 0 &&
   versionIssues.length === 0 &&
   agentSkillsIssues.length === 0 &&
-  glossaryIssues.length === 0
+  glossaryIssues.length === 0 &&
+  parityIssues.length === 0
 ) {
   console.log("docs integrity check passed");
   process.exit(0);
@@ -662,6 +765,13 @@ if (agentSkillsIssues.length > 0) {
 if (glossaryIssues.length > 0) {
   console.error("Glossary single-source-of-truth issues:");
   for (const issue of glossaryIssues) {
+    console.error(`- ${issue}`);
+  }
+}
+
+if (parityIssues.length > 0) {
+  console.error("Rubric/skill parity and prose hygiene issues:");
+  for (const issue of parityIssues) {
     console.error(`- ${issue}`);
   }
 }

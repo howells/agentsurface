@@ -1,7 +1,7 @@
 ---
 title: Human Approval
 description: The approval contract a tool or API surface exposes so an agent can request, wait for, and confirm human sign-off
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -51,18 +51,20 @@ When a call is held for approval, the proposed action, its run ID, and the appro
 
 ### 3. Resuming with the decision
 
-A separate event - an API call, a webhook, a UI action - carries the human's decision back in, addressed to the same run ID. Two properties matter:
+A separate event - an API call, a webhook, a UI action, or an out-of-band push approval - carries the human's decision back in, addressed to the same run or approval ID. Four properties matter:
 
+- **Single-use binding to exact parameters.** Bind the approval record to the verified principal, tenant, tool name, canonical input hash, and target resource version so an approval granted for one action cannot be replayed against altered arguments or a newer request.
+- **Execution-time grant recheck.** Re-verify that the approving human and the agent's owner still hold the required grant at execution time — a queued destructive action must not fire after credentials are revoked or an owner is offboarded.
 - **Idempotent resumption.** Calling resume twice with the same decision must produce the same outcome as calling it once. Approval UIs double-submit; the resume path must tolerate that.
 - **Expiry.** An approval that waits indefinitely accumulates risk. Set a maximum wait time; if nothing arrives within it, cancel the pending action and tell the user it expired rather than leaving it open forever.
 
+### 4. Out-of-band approval (CIBA)
+
+Background and headless agents often cannot open a browser session in front of the user. **OpenID Connect CIBA** (Client-Initiated Backchannel Authentication) lets the agent or MCP gateway initiate an approval request on a backchannel while the identity provider pushes a structured consent prompt to the human's registered device (mobile authenticator, Slack/chat approval card, or enterprise inbox). The agent polls or receives a callback once the human approves or denies, and receives a short-lived, action-scoped token bound to that exact confirmation.
+
 ## Framework Plumbing
 
-Each framework implements the pause-and-resume mechanics differently. The contract above is what they all sit on top of.
-
-- **Mastra** - `suspend()` inside a workflow step (or `requireApproval: true` on a tool) pauses execution to durable storage; `resume()` injects the human's decision back in. See the Mastra workflows suspend/resume reference.
-- **LangGraph** - `interrupt()` pauses a node and returns a value to the human; `Command(resume=value)` sends the decision back into the graph. Requires a checkpointer (Postgres or Redis in production, not the in-memory saver).
-- **Vercel AI SDK** - AI SDK 7 sets `toolApproval` on the agent, per tool or as a function, returning `'approved'`, `'denied'`, `'user-approval'` or `'not-applicable'`; `'user-approval'` pauses the loop and emits an approval request the calling code renders and answers. Durable `WorkflowAgent` tools declare `needsApproval` on the tool instead.
+Agent frameworks implement the pause-and-resume plumbing differently (`suspend()`/`resume()`, `interrupt()`, or `toolApproval` / `needsApproval`), but every one of them sits on top of the surface contract above and requires durable storage (Postgres or Redis, not an in-memory checkpointer). See [Durable Execution](/docs/agents/durable-execution) and [Frameworks](/docs/agents/frameworks) in the agent-building inventory for framework-specific mechanics.
 
 <Callout type="warn">
   Whichever framework runs the loop, use a persistent checkpointer or database table for pending
@@ -72,13 +74,15 @@ Each framework implements the pause-and-resume mechanics differently. The contra
 ## Building a Reliable Approval Flow
 
 1. **Make the pending state visible.** Persist the run ID, the approval prompt, and the proposed action to your application database, not only the workflow engine's internal state.
-2. **Set approval expiry.** Cancel and notify on timeout rather than waiting indefinitely.
-3. **Log every decision.** Who decided, when, the full proposed action, and any feedback - this is the audit trail.
-4. **Handle rejection gracefully.** The agent should explain what was rejected and why, then offer an alternative rather than ending the conversation.
-5. **Make resume idempotent.** A duplicate resume call must not duplicate the underlying action.
+2. **Bind approvals tightly and recheck grants.** Require single-use approval IDs bound to principal, tenant, and exact parameters, and recheck active permissions before executing.
+3. **Set approval expiry.** Cancel and notify on timeout rather than waiting indefinitely.
+4. **Log every decision.** Who decided, when, the full proposed action, and any feedback - this is the audit trail.
+5. **Handle rejection gracefully.** The agent should explain what was rejected and why, then offer an alternative rather than ending the conversation.
+6. **Make resume idempotent.** A duplicate resume call must not duplicate the underlying action.
 
 ## See also
 
 - [Idempotency and Safety](/docs/tool-design/idempotency-and-safety) - the annotation-driven classification that approval declarations build on, plus the draft-then-confirm pattern for destructive tools
+- [MCP Authentication](/docs/mcp-servers/authentication#gateway-ready-mcp-servers) - gateway-enforced policy and structured `approval_required` responses
 - [Tool Curation](/docs/tool-design/tool-curation) - filtering high-risk tools out of a selection before approval even becomes relevant
-- `/docs/error-handling/idempotency` - retry-safe writes, the same idempotency property resume paths need
+- [Idempotency and the Idempotency-Key Header](/docs/error-handling/idempotency) - retry-safe writes, the same idempotency property resume paths need

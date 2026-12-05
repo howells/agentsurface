@@ -1,7 +1,7 @@
 ---
 title: Agent Evaluation Framework
 description: A three-layer framework for measuring agent reasoning, action accuracy, and task completion
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -378,16 +378,16 @@ This discipline prevents the common pattern where evals are written after the sy
 
 ## Integration Sandbox Evidence
 
-For integrations that mutate data, send messages, or charge money, document a supported test environment: its base URL, separate credentials and data, supported operations, reset mechanism, and differences from production. Verify the environment cannot reach production effects with its test credentials. A demo page or an environment variable named sandbox is not sufficient evidence.
+For integrations that mutate data, send messages, or charge money, document a supported test environment following [Test Modes and Sandboxes](/docs/api-surface/test-modes-and-sandboxes): its base URL, separate credentials and data, supported operations, reset mechanism, and fidelity differences from production. Verify the environment cannot reach production effects with its test credentials. A demo page or an environment variable named sandbox is not sufficient evidence.
 
 Run the intended journey with test data, including an invalid request and an interrupted or repeated operation. Retain the final resource state, authorization outcome, and cleanup result. If no safe test environment exists, record that limitation and use the smallest authorized verification path; do not manufacture successful evidence from mocked responses. Choose the isolation needed for the operation; a public read may need no dedicated sandbox.
 
 ## See also
 
-- `/docs/testing/metrics` - pass@k, pass^k, tool F1, schema conformance
-- `/docs/testing/llm-as-judge` - calibrating judge models and biases
-- `/docs/testing/braintrust` - managed eval platform with dataset versioning
-- `/docs/testing/promptfoo` - YAML-driven evals with red-teaming
-- `/docs/testing/vitest-harness` - in-process evals with Vitest
-- `/docs/testing/observability` - OpenTelemetry traces for debugging
-- `/docs/testing/ci-integration` - regression testing and statistical significance
+- [Metrics](/docs/testing/metrics) - pass@k, pass^k, tool F1, schema conformance
+- [LLM-as-Judge](/docs/testing/llm-as-judge) - calibrating judge models and biases
+- [Braintrust](/docs/testing/braintrust) - managed eval platform with dataset versioning
+- [Promptfoo](/docs/testing/promptfoo) - YAML-driven evals with red-teaming
+- [Vitest Harness](/docs/testing/vitest-harness) - in-process evals with Vitest
+- [Observability](/docs/testing/observability) - OpenTelemetry traces and agent traffic analytics
+- [CI Integration](/docs/testing/ci-integration) - regression testing and statistical significance

@@ -19,11 +19,14 @@ calls, in any framework.
 - **1**: Schemas exist but descriptions are terse (<20 words) or missing, fields
   are undescribed, no examples.
 - **2**: Clear verb-noun names; descriptions that say when to use the tool and
-  what to use instead; every field described; enums on closed sets; a small set
-  per agent context (under about 10).
+  what to use instead; every field described; enums on closed sets; a small
+  active set loaded per turn (under about 10, or dynamic discovery for large
+  catalogs).
 - **3**: Level 2 plus compressed model-facing output (`toModelOutput` or the
-  equivalent), annotations, dynamic selection for large sets (tool search,
-  `activeTools`), and one definition emitted to several frameworks.
+  equivalent), annotations, dynamic selection or `search → inspect versioned
+schema → invoke` discovery for large sets (`activeTools`, tool search,
+  rediscovery on schema mismatch), and one definition emitted to several
+  frameworks.
 
 ## Evidence to gather
 

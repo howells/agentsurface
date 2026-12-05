@@ -1,0 +1,74 @@
+---
+title: Test Modes and Sandboxes
+description: Isolated test credentials, seeded sandboxes, HTTP dry-run validation, and embedded OAuth app installs so agents can build and verify safely without touching production
+lastVerified: 2026-12-05
+---
+
+## Summary
+
+An agent integrating with or operating a product that mutates data, sends messages, or moves money needs a safe way to verify its work end to end before touching production. Give it an isolated test environment with its own credentials, seeded fixtures, and isolated callback destinations — plus HTTP dry-run validation and embedded OAuth installs that eliminate manual key and SFTP copy-paste.
+
+- **Separate test-mode credentials** (for example `sk_test_...` vs `sk_live_...`) routed to an isolated sandbox environment that cannot reach live counterparties, payments, or customer data
+- **Same schema, same errors** — parity with production contracts, with any fidelity limits documented explicitly
+- **Seeded fixtures and deterministic reset** so an agent can exercise reads, writes, errors, and retries without manual setup
+- **HTTP dry-run / validate-only** bound to canonical input and resource version for previewing mutations before execution
+- **Embedded OAuth app installs** replacing manual API-key or SFTP credential copy-paste, bound to verified tenant, principal, and explicit scopes
+
+## Test-Mode Environments and Credentials
+
+A test mode is an architectural boundary, not a warning in prose:
+
+- **Distinct, greppable key prefixes.** Use unambiguous prefixes such as `sk_live_...` and `sk_test_...` (the Stripe convention) or dedicated test-mode OAuth clients so both humans and agents can verify environment scope at a glance.
+- **Hard isolation of data, counterparties, and callbacks.** Route test-mode credentials to a separate sandbox base URL or strictly isolated sandbox tenant. Test calls must never reach real payment rails, real clearinghouse payers, real customer email/SMS addresses, or production webhook endpoints.
+- **Seeded representative fixtures and reset.** A blank sandbox forces an agent to invent preconditions before testing a read or workflow. Pre-populate representative records across normal and edge states (active, suspended, failed, refunded) and expose a deterministic reset or fixture-creation endpoint.
+- **Contract parity and explicit fidelity limits.** The sandbox must enforce the same request schemas, pagination, rate-limit shapes, and RFC 9457 error bodies as production. Where simulation diverges from production (for example simulated clearinghouse acknowledgments, synthetic settlement timing, or mock bank rails, as in [Stedi Test Mode](https://www.stedi.com/docs/healthcare/test-mode)), document those fidelity limits explicitly so agents and evals do not mistake mock behavior for live guarantees.
+
+```typescript
+const env = process.env.APP_ENV; // explicit "sandbox" | "production"
+const apiKey = process.env.API_KEY;
+if (!apiKey || (env !== "sandbox" && env !== "production")) {
+  throw new Error("APP_ENV ('sandbox' | 'production') and API_KEY must both be set");
+}
+if (env === "sandbox" && !apiKey.startsWith("sk_test_")) {
+  throw new Error("Sandbox environment requires an sk_test_ credential");
+}
+if (env === "production" && !apiKey.startsWith("sk_live_")) {
+  throw new Error("Production environment requires an sk_live_ credential");
+}
+const baseUrl = env === "sandbox" ? "https://sandbox.api.example.com" : "https://api.example.com";
+```
+
+## HTTP Dry-Run and Validate-Only
+
+CLIs use `--dry-run` (see [CLI Safety Rails](/docs/cli-design/safety-rails)); HTTP APIs need the same capability for mutating endpoints. Support an explicit `dry_run=true` query parameter or `Validate-Only: true` header on high-impact `POST`, `PATCH`, `PUT`, and `DELETE` endpoints:
+
+- Run full authentication, authorization, schema validation, and precondition checks without committing side effects.
+- Return the resolved target count, affected resource preview, warnings, and — when a two-step confirm flow is used — a short-lived single-use `confirm_token` bound to the canonical input hash and the target resource's current version/ETag.
+- On confirmation, reject with `409 Conflict` if the underlying resource changed after the dry-run preview so the agent re-previews before mutating.
+
+## Embedded OAuth App Installs
+
+For B2B platforms, clearinghouses, and multi-tenant SaaS products, asking a customer or agent to manually copy-paste long-lived API keys or SFTP credentials into another dashboard is fragile and high-risk. Replace manual credential transfer with an **embedded OAuth app installation flow** (the pattern used by Stripe Connect and [Stedi OAuth Apps](https://www.stedi.com/docs/healthcare/oauth-apps-setup)):
+
+1. **One-click tenant consent.** The customer clicks an install link, reviews explicit scopes, and authorizes the app in their workspace.
+2. **Strict callback binding.** Bind the OAuth callback to the verified tenant ID, initiating principal, PKCE verifier, and anti-CSRF `state` so an install callback can never attach credentials to the wrong workspace.
+3. **Self-provisioning via API.** Once authorized, let the installed app programmatically configure scoped resources (event destinations, webhook endpoints, test-mode environments) instead of requiring manual portal clicks.
+4. **Time-limited support access.** Replace standing shared logins with explicit, auditable, expiring support sessions when operators need to inspect a tenant's configuration.
+
+See [OAuth 2.1 for Agents](/docs/authentication/oauth-for-agents#authorization-code--pkce) for the underlying Authorization Code + PKCE mechanics.
+
+## Verification Checklist
+
+- [ ] Test credentials are visibly distinct from live credentials and cannot reach production data, counterparties, or callbacks
+- [ ] Sandbox ships with seeded representative records and a documented reset path
+- [ ] Sandbox matches production request/response schemas and RFC 9457 error shapes, with simulation fidelity limits documented explicitly
+- [ ] High-impact HTTP mutations support dry-run / validate-only, binding any confirmation token to canonical input and resource version
+- [ ] Multi-tenant integrations offer embedded OAuth app installs bound to verified tenant, principal, and explicit scopes instead of manual key/SFTP copy-paste
+- [ ] Automated tests confirm test credentials are rejected by production endpoints and live credentials cannot accidentally run against sandbox fixtures
+
+## Related
+
+- [CLI Safety Rails](/docs/cli-design/safety-rails) - `--dry-run`, `--yes`, and confirmation-token binding for CLIs
+- [OAuth 2.1 for Agents](/docs/authentication/oauth-for-agents) - PKCE, RFC 8628 Device Grant, and embedded OAuth installs
+- [API Keys](/docs/authentication/api-keys) - scoped keys, rotation, and redaction
+- [Evaluation Framework](/docs/testing/evaluation-framework#integration-sandbox-evidence) - capturing sandbox evidence in product journey tests

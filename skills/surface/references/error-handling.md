@@ -23,8 +23,11 @@ and how to match the error to server logs. Always applicable.
 - **2**: RFC 9457 Problem Details on every HTTP API error, plus `is_retriable`,
   `suggestions` and a correlation ID; 429 carries `Retry-After`.
 - **3**: Level 2 plus `doc_uri`, documented `type` URIs, intent context on
-  cancellation, rate-limit headers on every response, CLI errors as JSON with
-  semantic exit codes, and tool errors returned, not thrown.
+  cancellation, rate-limit headers (`RateLimit` / `RateLimit-Policy`, or legacy
+  `X-RateLimit-*`) on every response where rate limiting applies,
+  `Idempotency-Key` with `Idempotency-Replayed: true` on safe write replays,
+  CLI errors as JSON with semantic exit codes, and tool errors returned, not
+  thrown.
 
 HTML pages for people and JSON-RPC protocol errors are outside this rule; MCP
 tool errors are covered under CLI and tool errors below.
@@ -122,14 +125,20 @@ the value is a quoted Structured Field string, so say whether you also accept
 the unquoted form). The server contract, within a published retention window
 (24 hours is typical) that the store's TTL enforces:
 
-- Authorise first, then namespace the key by principal and operation.
+- Authorise first (and reauthorise on every replay against current tenant,
+  actor and operation), then namespace the key by principal and operation.
 - Reserve the key atomically before any work (for example Redis `SET NX`) and
-  fingerprint the body.
+  fingerprint the query string, mutation mode (`Validate-Only`), preconditions
+  (`If-Match`), and body. For local DB writes, store the idempotency record in
+  the same DB transaction; for external writes, persist an operation record and
+  forward a stable downstream idempotency key with reconciliation on unknown
+  outcomes.
 - Same key, same body, completed: replay the stored response with its original
   status and headers, marked `Idempotency-Replayed: true` (a convention).
 - Same key while still in flight: `409`. Same key, different body: `422`.
-- A thrown error is outcome-unknown, not a release; release only when the
-  request certainly had no effect.
+- A thrown error or ambiguous downstream 5xx/timeout is outcome-unknown, not a
+  release; release only explicitly when the handler certifies no side effect
+  occurred.
 
 This needs a route wrapper over a shared atomic store; plain middleware can
 only short-circuit. Atomic reservation and body matching are correctness

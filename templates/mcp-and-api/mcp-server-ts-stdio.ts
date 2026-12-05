@@ -191,22 +191,38 @@ async function handleCreateIssue(input: z.infer<typeof createIssueSchema>): Prom
     title: input.title,
   });
 
-  try {
-    // Stub: in production, persist to issue tracker
-    const issueId = `ISSUE-${crypto.randomUUID()}`;
-
+  // Fail loudly until wired to a real issue tracker rather than fabricating an ID.
+  if (!process.env.ISSUE_TRACKER_API_URL) {
     return {
       content: [
         {
           text: JSON.stringify({
-            id: issueId,
-            title: input.title,
-            priority: input.priority,
-            created_at: new Date().toISOString(),
+            detail:
+              "ISSUE_TRACKER_API_URL is not configured. Wire handleCreateIssue to your issue tracker before calling it.",
+            is_retriable: false,
+            status: 501,
+            title: "Issue Tracker Not Configured",
+            type: "https://api.example.com/errors/not-configured",
           }),
           type: "text",
         },
       ],
+      isError: true,
+    };
+  }
+
+  try {
+    const res = await fetch(`${process.env.ISSUE_TRACKER_API_URL}/issues`, {
+      body: JSON.stringify(input),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    if (!res.ok) {
+      throw new Error(`Tracker returned HTTP ${res.status}`);
+    }
+    const created = (await res.json()) as Record<string, unknown>;
+    return {
+      content: [{ text: JSON.stringify(created), type: "text" }],
     };
   } catch (error) {
     logger.error("create_issue failed", error as Error);
@@ -256,11 +272,29 @@ async function handleWaitForBuild(
     timeout_seconds: input.timeout_seconds,
   });
 
+  if (!process.env.CI_API_URL) {
+    return {
+      content: [
+        {
+          text: JSON.stringify({
+            detail:
+              "CI_API_URL is not configured. Wire handleWaitForBuild to your CI status endpoint before calling it.",
+            is_retriable: false,
+            status: 501,
+            title: "CI Backend Not Configured",
+            type: "https://api.example.com/errors/not-configured",
+          }),
+          type: "text",
+        },
+      ],
+      isError: true,
+    };
+  }
+
   const { signal } = ctx.mcpReq;
   const startTime = Date.now();
   const deadline = startTime + input.timeout_seconds * 1000;
 
-  // Stub: poll build status until completion, timeout or cancellation
   let pollCount = 0;
   let backoffMs = 500;
 
@@ -272,27 +306,45 @@ async function handleWaitForBuild(
       poll_count: pollCount,
     });
 
-    // Stub: in production, query CI/CD system
-    const status = pollCount > 3 ? "completed" : "in_progress";
-
-    if (status === "completed") {
+    const res = await fetch(
+      `${process.env.CI_API_URL}/builds/${encodeURIComponent(input.build_id)}`,
+      {
+        signal,
+      },
+    );
+    if (!res.ok) {
       return {
         content: [
           {
             text: JSON.stringify({
-              build_id: input.build_id,
-              status: "success",
-              duration_seconds: Math.round((Date.now() - startTime) / 1000),
-              artifacts: [
-                {
-                  name: "app.wasm",
-                  url: "s3://builds/app-1.0.wasm",
-                },
-              ],
+              detail: `CI backend returned HTTP ${res.status} while polling ${input.build_id}.`,
+              is_retriable: res.status >= 500 || res.status === 429,
+              status: res.status,
+              title: "Build Status Lookup Failed",
+              type: "https://api.example.com/errors/ci-status-failed",
             }),
             type: "text",
           },
         ],
+        isError: true,
+      };
+    }
+
+    const build = (await res.json()) as { status: string; artifacts?: unknown[] };
+    if (build.status === "completed" || build.status === "failed") {
+      return {
+        content: [
+          {
+            text: JSON.stringify({
+              artifacts: build.artifacts ?? [],
+              build_id: input.build_id,
+              duration_seconds: Math.round((Date.now() - startTime) / 1000),
+              status: build.status,
+            }),
+            type: "text",
+          },
+        ],
+        ...(build.status === "failed" ? { isError: true } : {}),
       };
     }
 
@@ -492,6 +544,7 @@ See https://modelcontextprotocol.io/specification/2026-07-28 for spec details.
 // ===== Connection & Transport =====
 
 serveStdio(createServer, {
+  legacy: "reject",
   onerror: (error) => {
     logger.error("server error", error);
   },

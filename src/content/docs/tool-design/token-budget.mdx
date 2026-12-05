@@ -1,7 +1,7 @@
 ---
 title: Token Budget
 description: Estimating tool-call token cost and designing lean responses
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -247,9 +247,7 @@ const searchSchema = z.object({
 
 ## Dynamic Tool Loading
 
-When a registry has more tools than a session should see at once, don't inject every definition upfront. MCP itself has no built-in per-tool lazy-loading handler - the server always returns full definitions from `tools/list`. Deferred loading is a client- or provider-side pattern instead: Claude's server-side tool search tool (`tool_search_tool_bm25_20251119` / `tool_search_tool_regex_20251119`, with candidate tools marked `defer_loading: true`) discovers and expands only the tools a turn needs, and the Vercel AI SDK's `activeTools` filters a per-step candidate list client-side. The full mechanics and an embedding-based DIY alternative are in [Tool Curation](/docs/tool-design/tool-curation#dynamic-tool-selection).
-
-Two other Claude mechanisms reduce what the model carries. Inline tool definitions (beta, 2026-09-22) let a mid-conversation system message add full definitions under `inline-tools-2026-09-15` while preserving the cached prefix, so a tool added late doesn't invalidate the cache ([release notes](https://platform.claude.com/docs/en/release-notes/overview#september-22-2026)). Programmatic tool calling lets the model write code that calls your tools in a loop, so intermediate results stay in the code's execution rather than the model's context and only the final output returns. It needs a compatible `code_execution_20260120` (or later) tool and `allowed_callers` on each callable tool ([guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/programmatic-tool-calling)). OpenAI Agents JS has an equivalent in `programmaticToolCallingTool()` with `allowedCallers`.
+When a registry has more tools than a session should load at once, do not inject every definition up front. Use deferred provider search (`defer_loading: true`), client-side `activeTools`, or a server-side `search → inspect versioned schema → invoke` meta-tool pattern so only the tools a turn needs enter context. See [Tool Curation](/docs/tool-design/tool-curation#dynamic-tool-selection) for the canonical selection patterns and [MCP Tool Best Practices](/docs/mcp-servers/tool-best-practices#dynamic-tool-discovery-at-scale) for the server-side MCP flow.
 
 ## Session-Level Token Budgeting
 
@@ -291,6 +289,6 @@ These are house heuristics for budgeting, not vendor limits. Evaluate real task 
 
 ## See also
 
-- `/docs/api-surface/openapi-for-agents` - pagination patterns in specs
-- ([Anthropic tool-writing guidance](https://www.anthropic.com/research/writing-tools-for-agents))
-- ([Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching))
+- [OpenAPI for Agents](/docs/api-surface/openapi-for-agents) - pagination patterns in specs
+- [Anthropic tool-writing guidance](https://www.anthropic.com/research/writing-tools-for-agents)
+- [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)

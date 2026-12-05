@@ -1,7 +1,7 @@
 ---
 title: Well-Known Discovery Endpoints
 description: Standardized /.well-known/ paths that let agents and protocols discover your capabilities programmatically
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -182,29 +182,26 @@ An MCP Server Card describes a remote MCP server before an agent connects: what 
 
 ```json
 {
-  "version": "1.0",
-  "protocolVersion": "2026-07-28",
-  "serverInfo": {
-    "name": "docs-search",
-    "title": "Documentation Search",
-    "version": "1.0.0"
-  },
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.example/docs-search",
+  "title": "Documentation Search",
   "description": "Search public documentation and retrieve canonical pages.",
-  "transport": {
-    "type": "streamable-http",
-    "endpoint": "https://example.com/mcp"
-  },
-  "authentication": {
-    "required": false
-  }
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://example.com/mcp",
+      "supportedProtocolVersions": ["2026-07-28"]
+    }
+  ]
 }
 ```
 
-`protocolVersion` is the MCP revision the server speaks; the draft's own example shows it alongside a `$schema` reference, which this example omits because the draft's field set is still moving.
+Include `$schema` (required by the draft [ext-server-card schema](https://github.com/modelcontextprotocol/ext-server-card/blob/main/schema.json), pinned to `https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json`), use a reverse-DNS top-level `name`, keep `description` concise (the draft schema caps it at 100 characters), and list each endpoint in `remotes[]` with its own `supportedProtocolVersions`. OAuth requirements are advertised via RFC 9728 Protected Resource Metadata on the remote endpoint rather than inside the card. Validate against the pinned schema and confirm your target clients read the same shape and discovery path (`<streamable-http-url>/server-card` linked from `/.well-known/ai-catalog.json`).
 
 ## /.well-known/mcp.json
 
-Some clients and proposals use `/.well-known/mcp.json` as a compatibility pointer. Prefer `/.well-known/mcp/server-card.json` for rich server metadata, and keep `mcp.json` only as a redirect or pointer when needed:
+Some older clients and proposals still probe `/.well-known/mcp.json` as a compatibility pointer. Prefer the `io.modelcontextprotocol/server-card` extension (hosted at `<streamable-http-url>/server-card` and advertised via `/.well-known/ai-catalog.json`, or pinned explicitly to the draft path your target clients read), and keep `mcp.json` only as a redirect or pointer when a real client needs it:
 
 ```json
 {

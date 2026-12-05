@@ -1,7 +1,7 @@
 ---
 title: Tool Curation
 description: Managing tool registries, role-based subsets, sprawl prevention, and dynamic tool selection
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -181,7 +181,7 @@ Keyword and regex search match on literal text; embedding-based selection ranks 
 
 1. Embed every tool description once at startup; cache the vectors (file or Redis) so restarts don't recompute them.
 2. On each turn, compute cosine similarity between the user's message and the cached vectors; select the top ~12 candidates as a starting point, tuned against your tool set and evals.
-3. Keep a small "always-active" set (web search, a `search_tools` meta-tool) that bypasses ranking, so the agent can always discover what the top-N selection missed.
+3. Keep a small "always-active" set (web search, a `search_tools` meta-tool) that bypasses ranking, so the agent can always discover what the top-N selection missed. For server-side catalogs with hundreds of capabilities, pair this with the `search → inspect versioned schema → invoke` pattern and `schema_mismatch` rediscovery contract in [MCP Tool Best Practices](/docs/mcp-servers/tool-best-practices#dynamic-tool-discovery-at-scale).
 4. Maintain a `relatedTools` map for write operations that depend on a read tool the embedding wouldn't surface on its own - e.g. `invoices_create` needs `customers_list` pre-loaded even though "create an invoice for $500" has no semantic overlap with "list customers." Keep this map to observed dependencies; don't add transitive ones speculatively.
 5. Expose a `search_tools` meta-tool so the model can look outside the top-N selection when it needs a tool that didn't rank:
 

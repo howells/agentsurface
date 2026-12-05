@@ -93,7 +93,7 @@ repo-local context files and package metadata.
 
 ## Scaffold
 
-Modes: `init` (AGENTS.md, llms.txt, `.well-known`), `api`, `cli`, `mcp`,
+Modes: `init` (AGENTS.md, `.well-known` for applicable capabilities, and optional `llms.txt` only when asked or for substantial developer docs), `api`, `cli`, `mcp`,
 `tool <name>`, `test-harness`.
 
 Read `references/scaffold-workflow.md` before generating anything, then the

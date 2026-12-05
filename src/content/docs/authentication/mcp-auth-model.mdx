@@ -1,7 +1,7 @@
 ---
 title: MCP Authorization
 description: OAuth protected-resource metadata, client registration, and token handling for HTTP MCP servers
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -62,7 +62,7 @@ https://example.com/.well-known/oauth-protected-resource
 https://example.com/.well-known/oauth-protected-resource/public/mcp
 ```
 
-The protected-resource metadata should include an `authorization_servers` field. The MCP client uses that metadata to discover the authorization server and then follows the normal OAuth flow.
+Although `authorization_servers` is optional in general RFC 9728 metadata, **MCP authorization discovery requires `authorization_servers`** with at least one issuer URI. When the MCP endpoint has a path (for example `https://example.com/public/mcp`), clients try the path-inserted well-known URI (`/.well-known/oauth-protected-resource/public/mcp`) first, then fall back to the root well-known URI (`/.well-known/oauth-protected-resource`). The MCP client uses that metadata to discover the authorization server and follow the OAuth 2.1 flow (note that MCP pins a specific OAuth 2.1 draft while the IETF OAuth 2.1 specification itself continues to iterate, currently at `draft-ietf-oauth-v2-1-17`).
 
 ## Authorization Server Discovery
 
@@ -177,7 +177,7 @@ The current `2026-07-28` revision changes this model in six places. None of them
 
 **Sessions removed** - there is no connect-time authentication step whose proof a later request could ride on; every request must carry and be validated against its own token, which is what this page already requires.
 
-**`Mcp-Method` and `Mcp-Name` headers required** - Streamable HTTP POSTs must carry both, which gives a gateway or proxy enough information to apply per-method authorization policy without parsing the JSON-RPC body.
+**`Mcp-Method` and `Mcp-Name` headers (SEP-2243)** - Streamable HTTP JSON-RPC requests require `MCP-Protocol-Version` and `Mcp-Method` on every request, and `Mcp-Name` on `tools/call`, `resources/read`, and `prompts/get` (plus `Mcp-Param-*` for properties marked `x-mcp-header`; notification header rules belong to the applicable extension). Servers must verify header/body agreement and reject mismatches with HTTP 400, giving gateways and proxies reliable per-operation authorization routing without parsing the JSON-RPC body.
 
 ## Checklist
 

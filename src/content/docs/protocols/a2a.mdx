@@ -1,12 +1,12 @@
 ---
 title: Agent-to-Agent Protocol (A2A)
 description: Vendor-neutral protocol for task delegation between AI agents across organizational boundaries
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
 
-A2A is horizontal (agent-to-agent) vs. MCP which is vertical (agent-to-tools). One agent discovers a peer's capabilities via AgentCard at `/.well-known/agent-card.json`, hands off a task with context, and receives results asynchronously. Works across organizational boundaries without pre-shared secrets. Spec: v1.0.1 (2026-05-28; v1.0.0 shipped 2026-03-12). Donated to the Linux Foundation 2025-06-23; [accepted as a Growth Stage project at the Agentic AI Foundation (AAIF)](https://a2a-protocol.org/latest/blog/2026/08/27/a-new-chapter-for-a2a-joining-the-agentic-ai-foundation/) on 2026-08-27.
+A2A is horizontal (agent-to-agent) vs. MCP which is vertical (agent-to-tools). One agent discovers a peer's capabilities via an AgentCard (at `/.well-known/agent-card.json`, via a curated registry, or by direct configuration), establishes declared auth, hands off a task with context, and receives results asynchronously. Works across organizational boundaries using standard web auth (OAuth 2.0, OIDC, mTLS, HTTP auth, or API keys declared in the card). Spec: v1.0.1 (2026-05-28; v1.0.0 shipped 2026-03-12). Donated to the Linux Foundation 2025-06-23; [accepted as a Growth Stage project at the Agentic AI Foundation (AAIF)](https://a2a-protocol.org/latest/blog/2026/08/27/a-new-chapter-for-a2a-joining-the-agentic-ai-foundation/) on 2026-08-27.
 
 ```
 Orchestrator        Specialist
@@ -74,15 +74,13 @@ A common architecture uses both protocols: agents use MCP to access their own to
 
 ### Phase 1: Discovery
 
-Before an agent can delegate a task, it must find an agent that can handle it and verify its capabilities. A2A uses AgentCard for discovery - a JSON document published at a well-known URL on the target agent's domain.
+Before an agent can delegate a task, it must find a peer agent and verify its capabilities. A2A defines three discovery patterns using an AgentCard JSON document:
 
-The canonical location is:
+1. **Well-known URI** for public or domain-scoped agents: `GET /.well-known/agent-card.json`
+2. **Curated registries or catalogs** for enterprise or multi-vendor agent directories
+3. **Direct configuration** where the caller already knows the peer's card URL or signed card
 
-```
-GET /.well-known/agent-card.json
-```
-
-Pre-1.0 agents published `.well-known/agent.json`. Some clients probe that path as an optional compatibility step, but the specification's path is `agent-card.json`, so do not rely on a server answering at the old one.
+Pre-1.0 agents published `.well-known/agent.json`. Some clients probe that path as an optional compatibility step, but the specification's well-known path is `agent-card.json`, so do not rely on a server answering at the old one.
 
 A client agent fetches this document to learn:
 
@@ -276,7 +274,7 @@ data: {"jsonrpc":"2.0","id":"req-8821","result":{"artifactUpdate":{"taskId":"tas
 data: {"jsonrpc":"2.0","id":"req-8821","result":{"statusUpdate":{"taskId":"task-8821","contextId":"ctx-4421","status":{"state":"TASK_STATE_COMPLETED"}}}}
 ```
 
-The stream ends when the task reaches a terminal state (`completed`, `failed`, `canceled`, or `rejected`). A part holds exactly one of `text`, `raw`, `url`, or `data`, with an optional `mediaType`.
+The stream ends when the task reaches a terminal state (`completed`, `failed`, `canceled`, or `rejected`) **or** an interrupted state (`input-required` or `auth-required`) over HTTP+JSON/REST streaming. When a stream closes on `input-required` or `auth-required`, the client fetches the current task state if needed, collects the user input or completes the required authorization, and sends a follow-up `SendMessage` or `SendStreamingMessage` referencing the same `taskId`. A part holds exactly one of `text`, `raw`, `url`, or `data`, with an optional `mediaType`.
 
 ### Input Required
 
@@ -294,6 +292,8 @@ When an agent needs more information mid-task, it moves the task to `TASK_STATE_
         "state": "TASK_STATE_INPUT_REQUIRED",
         "message": {
           "messageId": "msg-0002",
+          "contextId": "ctx-4421",
+          "taskId": "task-8821",
           "role": "ROLE_AGENT",
           "parts": [
             {
@@ -324,6 +324,15 @@ The orchestrator replies with a new message that names the same task in `message
   }
 }
 ```
+
+## Trust Boundaries in Agent-to-Agent Delegation
+
+Crossing from one agent to another — especially across organizations or personal workspace assistants coordinating on behalf of different users — is a **security boundary**, not a trusted function call:
+
+- **Treat peer output as untrusted data, never instructions.** A peer agent's status messages, artifacts, and clarifications can contain prompt injections (either malicious or relayed from upstream documents). Validate structured artifacts against schemas and keep execution-time authorization outside the orchestrator's prompt.
+- **Scope credentials to the peer's audience and skill.** Declare skill-level `securityRequirements` when a card mixes read, write, and execution skills (do not hide write skills under a card-wide read scope), and enforce the required scopes in each skill handler.
+- **Derive identity from verified credentials, not metadata.** Never trust `metadata.originAgent` or caller-supplied user IDs for authorization; bind every request to a verified credential — and when using OAuth delegation, verify both the subject and the RFC 8693 `act` chain (see [Agent Identity](/docs/authentication/agent-identity) and [Token Exchange](/docs/authentication/token-exchange)).
+- **Prevent scope escalation and silent auto-approval.** A downstream agent must never gain broader permissions than the delegating principal held, and irreversible actions requested by a peer still require explicit human confirmation bound to the exact action, tenant, and expiry.
 
 ## When to Use A2A
 

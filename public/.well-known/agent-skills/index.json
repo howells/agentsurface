@@ -5,7 +5,7 @@
       "type": "skill-md",
       "description": "Audits, scores and scaffolds the surfaces AI agents use to reach existing software, such as AGENTS.md, APIs, CLIs, MCP servers, Agent Skills, event streams, discovery files, tool contracts, auth, errors and retrieval. Use when asked for agent readiness, a scorecard, or to build or fix one of those surfaces for agents. Not for building an agent itself.",
       "url": "https://agentsurface.dev/skills/surface/SKILL.md",
-      "digest": "sha256:9ba657352bbdcdd7fed695f6b047ee2ad7df5229f4c5dae9fbfc233ceaaf443c"
+      "digest": "sha256:7ec871ce4af70ade2d73304424feb290bdd09bcb74fc7cd2a03341bba7cd7659"
     }
   ]
 }

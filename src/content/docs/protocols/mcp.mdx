@@ -1,7 +1,7 @@
 ---
 title: Model Context Protocol (MCP)
 description: Protocol for connecting AI agents to external tools, data sources, and services
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -228,14 +228,18 @@ The server must respond with the same `protocolVersion` or a lower supported ver
 <Callout type="warn">
   Current `2026-07-28` behavior (SEP-2575): the `initialize` request and the
   `notifications/initialized` acknowledgement are removed and the protocol core becomes stateless.
-  Every request instead carries its own protocol version and client capabilities in `_meta` under
-  `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`, and
-  `io.modelcontextprotocol/clientInfo`; servers identify themselves with
+  Each request instead carries per-request protocol metadata in `_meta` (specifically
+  `io.modelcontextprotocol/protocolVersion`, plus `io.modelcontextprotocol/clientCapabilities` and
+  `io.modelcontextprotocol/clientInfo` where declared); servers identify themselves with
   `io.modelcontextprotocol/serverInfo` in the result `_meta`, and a version mismatch returns
-  `UnsupportedProtocolVersionError`. Servers must implement `server/discover` to advertise supported
-  versions, capabilities, and identity (calling it is optional for clients), with a
-  back-compatibility probe for stdio. Design new servers so that no handler depends on state
-  established at connect time.
+  `UnsupportedProtocolVersionError`. Over Streamable HTTP (SEP-2243), every JSON-RPC request carries
+  `MCP-Protocol-Version` and `Mcp-Method` (notification header rules belong to the applicable
+  extension), while `tools/call`, `resources/read`, and `prompts/get` also carry `Mcp-Name`, and
+  parameters annotated with `x-mcp-header` mirror into `Mcp-Param-*` headers that the server
+  verifies against the JSON-RPC body. Servers must implement `server/discover` to advertise
+  supported versions, capabilities, and identity (calling it is optional for clients), with a
+  back-compatibility probe for stdio. Design new servers so no handler depends on state established
+  at connect time.
 </Callout>
 
 ### Tool Call
@@ -393,7 +397,7 @@ Beyond the stateless core, the removal of sessions, and the Tasks extension cove
 
 **Deprecated with a 12-month minimum window** (SEP-2577) - Roots, Sampling, and Logging are all Deprecated. Replace Roots with tool parameters, resource URIs, or server configuration; replace Sampling with a direct call to your own LLM provider API; replace Logging with stderr on stdio or OpenTelemetry on HTTP. The `includeContext` values `"thisServer"` and `"allServers"` are Deprecated, and the legacy HTTP+SSE transport is formally Deprecated under the new lifecycle policy. New implementations should not adopt any of these.
 
-**Transport and caching requirements** - Streamable HTTP POSTs must carry `Mcp-Method` and `Mcp-Name` headers, with custom headers namespaced under `x-mcp-header` (SEP-2243). List and read results must carry `ttlMs` and a `cacheScope` of `"public"` or `"private"` via `CacheableResult` (SEP-2549). `tools/list` SHOULD return a deterministic order so clients get prompt-cache hits.
+**Transport and caching requirements** - Streamable HTTP JSON-RPC requests must carry `MCP-Protocol-Version` and `Mcp-Method`, plus `Mcp-Name` on `tools/call`, `resources/read`, and `prompts/get` (and `Mcp-Param-*` for properties marked `x-mcp-header`; SEP-2243; servers reject header/body mismatches with HTTP 400). Notification header rules belong to the applicable extension. List and read results must carry `ttlMs` and a `cacheScope` of `"public"` or `"private"` via `CacheableResult` (SEP-2549). `tools/list` SHOULD return a deterministic order so clients get prompt-cache hits.
 
 **Schemas and errors** - tool `inputSchema` and `outputSchema` accept any JSON Schema 2020-12 keywords including `$ref`, and `structuredContent` may be any JSON value (SEP-2106). Resource-not-found moves from `-32002` to `-32602` for JSON-RPC alignment, and a new allocation policy reserves `-32020..-32099` for the spec while leaving `-32000..-32019` implementation-defined.
 
@@ -594,8 +598,9 @@ Streamable HTTP replaced the earlier `http+sse` transport, which has been deprec
 <Callout type="info">
   Current `2026-07-28` behavior: the `Mcp-Session-Id` header is removed, the GET endpoint that
   carried the server-to-client stream is replaced by `subscriptions/listen`, and SSE resumability
-  via `Last-Event-ID` is gone. POST requests must instead carry `Mcp-Method` and `Mcp-Name` headers,
-  with any custom headers namespaced under `x-mcp-header`. See [Transport
+  via `Last-Event-ID` is gone. Streamable HTTP JSON-RPC requests must carry `MCP-Protocol-Version`
+  and `Mcp-Method`, plus `Mcp-Name` on `tools/call`, `resources/read`, and `prompts/get` (and
+  `Mcp-Param-*` for schema properties annotated with `x-mcp-header`). See [Transport
   Selection](/docs/mcp-servers/transports) for what this means for server code today.
 </Callout>
 

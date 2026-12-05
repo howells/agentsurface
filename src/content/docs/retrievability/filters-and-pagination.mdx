@@ -1,30 +1,38 @@
 ---
 title: Filters and Pagination for Retrieval
-description: Scoping and paging retrieval results so agents get bounded, relevant sets instead of noise
-lastVerified: 2026-10-29
+description: Scoping and paging retrieval results so agents get bounded, permission-safe, consistent sets instead of noise
+lastVerified: 2026-12-05
 ---
 
-Pagination and job mechanics for any collection endpoint are covered in [Retrieval and Job Contracts](/docs/api-surface/retrieval-and-job-contracts). This page covers what is specific to retrieval: scoping a query before ranking runs, so an agent is not left to filter a wall of results itself.
+Pagination and job mechanics for any collection endpoint are covered in [Retrieval and Job Contracts](/docs/api-surface/retrieval-and-job-contracts). This page covers what is specific to retrieval: scoping a query before ranking runs, enforcing permission parity across hybrid branches, and keeping cursors consistent under concurrency.
 
 ## Scope before you rank
 
-A retrieval endpoint that ranks first and lets the caller filter client-side wastes tokens and hides irrelevant results inside the response. Apply mandatory scope filters - tenant, permission boundary, workspace - before ranking, and expose optional filters the caller can combine with a query:
+A retrieval endpoint that ranks first and lets the caller filter client-side wastes tokens and hides irrelevant results inside the response. Apply mandatory scope filters - tenant, permission boundary, workspace - before ranking, and expose optional strict typed filters the caller can combine with a query:
 
-| Filter type           | Example                                     | Applied                                      |
-| --------------------- | ------------------------------------------- | -------------------------------------------- |
-| Mandatory scope       | tenant ID, authenticated user's permissions | Always, server-side, before ranking          |
-| Category or namespace | document type, product category             | Optional query parameter                     |
-| Date range            | `updated_after`, `created_before`           | Optional query parameter                     |
-| Source or collection  | which index or corpus to search             | Optional query parameter, documented default |
+| Filter type           | Example                                     | Applied                                          |
+| --------------------- | ------------------------------------------- | ------------------------------------------------ |
+| Mandatory scope       | tenant ID, authenticated user's permissions | Always, server-side, before ranking on every leg |
+| Category or namespace | document type, product category             | Optional strict typed query parameter            |
+| Date range            | `updated_after`, `created_before`           | Optional strict typed query parameter            |
+| Source or collection  | which index or corpus to search             | Optional query parameter, documented default     |
 
-Document every filter's type, whether it is required, and its default when omitted. An agent that does not know the "last 30 days" default exists will misinterpret why a known-relevant result is missing.
+Document every filter's type, whether it is strict (hard exclusion) or soft (boost), whether it is required, and its default when omitted. An agent that does not know the "last 30 days" default exists will misinterpret why a known-relevant result is missing.
+
+### Permission Parity Across Hybrid Retrieval
+
+In hybrid search (BM25 full-text + vector ANN fused with RRF or a reranker), **both candidate sets must apply the exact same typed authorization filters before fusion — and before computing facet counts, total estimates, or cache keys**:
+
+- Never run an unfiltered vector top-k and post-filter permissions afterward: if a caller lacks access to 90% of top-k vectors, post-filtering returns empty or severely under-recalled results while leaking timing/count side channels.
+- Never key retrieval caches solely by query text without the caller's tenant and permission set.
+- Never let a timed-out sparse or vector branch silently disappear into a `200 OK` empty list; return `status: "degraded"` with the failing branch named.
 
 ## Pagination for retrieval results
 
-Use the same cursor-based pattern as any other collection endpoint: an opaque `next_cursor`, an explicit `has_more` or end-of-results signal, and a bounded default page size. Retrieval adds two considerations pagination for other collections does not:
+Use cursor-based pagination with an opaque `next_cursor`, an explicit `has_more` or end-of-results signal, and a bounded default page size. Bind every cursor to the **query, filters, ordering, snapshot, and verified principal/tenant**, and reauthorize the caller on every continuation page so a leaked or replayed cursor cannot read another tenant's records or survive revoked access. Retrieval adds two considerations pagination for other collections does not:
 
-- **Result sets can be approximate.** If your index returns an estimated total rather than an exact count, say so (`total_estimate` rather than `total`). An agent that treats an estimate as exact will draw wrong conclusions from small differences.
-- **Ranking can shift between pages.** If the underlying index changes between a caller's page-1 and page-2 requests, document whether pagination is a stable snapshot or may reflect concurrent updates. Silent reordering across pages causes an agent to see the same result twice or miss one entirely.
+- **Result sets can be approximate.** If your index returns an estimated total rather than an exact count, say so (`total_estimate` rather than `total`), and compute estimates inside the caller's authorized scope.
+- **Ranking can shift between pages.** Pass a `snapshot_token` (or document explicitly that traversal is live/eventually consistent) so parallel sub-queries and page-2 fetches see a consistent index view instead of silently duplicating or dropping records.
 
 ## Anti-pattern: unbounded results
 

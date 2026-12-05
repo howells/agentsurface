@@ -24,7 +24,7 @@ An **API** (application programming interface) is a documented set of requests y
 
 A **CLI** (command-line tool) is a program developers and coding agents run from a terminal instead of clicking through a screen; useful mainly for developer-facing products, where an agent can script your product like any other build step.
 
-An **SDK** (software development kit) is a packaged, tested library in a given programming language that wraps your API so a developer - or a coding agent writing on their behalf - doesn't have to construct raw requests by hand.
+An **SDK** (software development kit) is a packaged, typed library in a given programming language that wraps your API. Increasingly, coding and sandboxed agents prefer writing a short script against a typed SDK or JSON CLI ([Code Mode](/docs/mcp-servers/code-execution)) rather than chaining dozens of discrete tool calls — making clean types, pagination iterators, and structured error codes part of your primary agent surface.
 
 **WebMCP** is an emerging browser capability that lets a compatible agent call a tool defined directly on a web page, rather than clicking through it - useful when the task depends on what's currently on screen, like a configurator or an authenticated account view.
 
@@ -36,4 +36,4 @@ If agents need to do more than read a page, start with the API: get the operatio
 
 ## How to tell it's working
 
-Test the connection the way an agent would use it: send a real request through the API or MCP server and confirm the response is complete, correctly typed, and matches what the interface shows for the same action. Watch for agents reaching the connection in your logs, rather than hitting your web pages for tasks a tool should have handled. If credentials or permissions are part of what's blocking agents today, that's the next area to look at, covered separately in this guide's identity and access material.
+Test the connection the way an agent would use it: send a real request through the API or MCP server and confirm the response is complete, correctly typed, and matches what the interface shows for the same action. Watch for agents reaching the connection in your logs, rather than hitting your web pages for tasks a tool should have handled. If credentials or permissions are part of what's blocking agents today, move next to [Auth & Identity](/guide/auth-identity).

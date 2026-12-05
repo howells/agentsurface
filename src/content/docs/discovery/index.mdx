@@ -1,14 +1,14 @@
 ---
 title: Discovery & AEO
 description: Making your capabilities findable by AI agents through structured discovery mechanisms
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
 
 Discovery covers public, web-facing signals that help agents find, read, cite, and govern access to your docs, APIs, and capability metadata. Use it for sites, hosted documentation, public API catalogs, and crawler-facing policy.
 
-- **Owns:** `llms.txt`, structured data, Markdown content negotiation, `robots.txt`, Content Signals, `.well-known` metadata, and public content structure.
+- **Owns:** `robots.txt`, Content Signals, structured data, Markdown content negotiation, `.well-known` capability metadata, Agent Skills discovery, structured feeds, public content structure, and optional `llms.txt` indexes.
 - **Does not own:** repository/editor operating instructions; see [Context Files](/docs/context-files). MCP implementation details; see [MCP Servers](/docs/mcp-servers).
 - **Agent-ready means:** agents can find canonical docs and machine-readable contracts, retrieve token-efficient content, and respect explicit access policy.
 
@@ -24,15 +24,15 @@ Discovery covers public, web-facing signals that help agents find, read, cite, a
 
 <TextGrid>
 
-- [llms.txt](/docs/discovery/llms-txt) - Publish a compact index for agent retrieval.
-- [AGENTS.md for Discovery](/docs/discovery/agents-md) - Expose public repository context where it belongs on the web.
-- [Agent Skills](/docs/discovery/agent-skills) - Make reusable procedural capabilities findable.
+- [robots.txt](/docs/discovery/robots-txt) - Distinguish crawler access from permitted content use.
 - [Structured Data](/docs/discovery/structured-data) - Add JSON-LD and semantic page signals.
 - [Content Negotiation](/docs/discovery/content-negotiation) - Serve clean Markdown to agents and HTML to browsers.
 - [Well-Known Endpoints](/docs/discovery/well-known-endpoints) - Advertise API catalogs, MCP metadata, auth metadata, and keys.
-- [DNS Discovery](/docs/discovery/dns-discovery) - Optionally advertise agent services to clients that support DNS-AID.
-- [robots.txt](/docs/discovery/robots-txt) - Distinguish crawler access from permitted content use.
+- [Agent Skills](/docs/discovery/agent-skills) - Make reusable procedural capabilities findable.
 - [Content Structure](/docs/discovery/content-structure) - Write pages agents can retrieve and cite accurately.
+- [AGENTS.md for Discovery](/docs/discovery/agents-md) - Expose public repository context where it belongs on the web.
+- [llms.txt](/docs/discovery/llms-txt) - Optional compact developer-docs index for IDE and coding-agent workflows.
+- [DNS Discovery](/docs/discovery/dns-discovery) - Optionally advertise agent services to clients that support DNS-AID.
 - [Agent Discovery Checklist](/docs/discovery/aeo-checklist) - Audit the whole public discovery surface.
 
 </TextGrid>

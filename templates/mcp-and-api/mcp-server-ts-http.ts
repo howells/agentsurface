@@ -118,7 +118,7 @@ const verifier: OAuthTokenVerifier = {
         algorithms: ["RS256", "ES256"],
         audience: SERVER_URL.href,
         issuer: OAUTH_ISSUER,
-        requiredClaims: ["exp"],
+        requiredClaims: ["sub", "exp"],
       }));
     } catch (error) {
       // The reason stays in the log; the client only learns the token was refused.
@@ -126,18 +126,32 @@ const verifier: OAuthTokenVerifier = {
       throw new OAuthError(OAuthErrorCode.InvalidToken, "The access token is invalid or expired");
     }
 
+    // Reject sender-constrained (DPoP) tokens presented over Bearer (RFC 9449 §7.2).
+    const cnf = payload.cnf as { jkt?: string } | undefined;
+    if (cnf?.jkt) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "DPoP-bound token cannot use Bearer");
+    }
+
     // RFC 9068 access tokens name the client in `client_id`; `sub` is the user
     // for delegated tokens, so it must not stand in for the client.
     const clientId = payload.client_id ?? payload.azp;
-    if (typeof clientId !== "string") {
-      throw new OAuthError(OAuthErrorCode.InvalidToken, "The access token names no client");
+    const subject = payload.sub;
+    if (typeof clientId !== "string" || typeof subject !== "string" || subject.length === 0) {
+      throw new OAuthError(
+        OAuthErrorCode.InvalidToken,
+        "The access token names no client or subject",
+      );
     }
 
     return {
       clientId,
       expiresAt: payload.exp,
+      extra: {
+        sub: subject,
+        tenantId: typeof payload.org_id === "string" ? payload.org_id : subject,
+      },
       resource: SERVER_URL,
-      scopes: typeof payload.scope === "string" ? payload.scope.split(" ") : [],
+      scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
       token,
     };
   },
@@ -190,11 +204,21 @@ class RateLimiter {
 
 const limiter = new RateLimiter();
 
-// ===== Input Schemas (Zod) =====
+// ===== Input & Output Schemas (Zod) =====
 
 const searchDocsSchema = z.object({
   limit: z.number().int().min(1).max(50).default(10),
   query: z.string().min(1),
+});
+
+const searchDocsOutputSchema = z.object({
+  results: z.array(
+    z.object({
+      title: z.string(),
+      url: z.string(),
+    }),
+  ),
+  total: z.number().int(),
 });
 
 const createIssueSchema = z.object({
@@ -203,6 +227,44 @@ const createIssueSchema = z.object({
   priority: z.enum(["low", "medium", "high", "critical"]).default("medium"),
   title: z.string().min(1),
 });
+
+const issueOutputSchema = z.object({
+  assignee: z.string().optional(),
+  created_at: z.string(),
+  description: z.string(),
+  id: z.string(),
+  priority: z.enum(["low", "medium", "high", "critical"]),
+  title: z.string(),
+});
+
+const getIssueSchema = z.object({
+  id: z.string().min(1),
+});
+
+// Single-process demo store for local verification. Replace with your persistent
+// database before running in production. Records are keyed by verified tenant +
+// owner so one caller can never read another tenant's issue by guessing an ID.
+interface StoredIssue {
+  assignee?: string;
+  created_at: string;
+  description: string;
+  id: string;
+  ownerTenant: string;
+  priority: "low" | "medium" | "high" | "critical";
+  title: string;
+}
+
+const demoIssues = new Map<string, StoredIssue>();
+
+function resolveCallerTenant(ctx: {
+  http?: { authInfo?: { extra?: Record<string, unknown> } };
+}): string {
+  const tenant = ctx.http?.authInfo?.extra?.tenantId;
+  if (typeof tenant !== "string" || tenant.length === 0) {
+    throw new Error("Verified caller tenant missing from authInfo");
+  }
+  return tenant;
+}
 
 // ===== MCP Server Setup =====
 
@@ -216,10 +278,11 @@ function setupMcpServer(): McpServer {
   server.registerTool(
     "search_docs",
     {
+      annotations: { openWorldHint: true, readOnlyHint: true },
       description:
         "Search documentation by keyword. Use when you need to find relevant docs or API references.",
       inputSchema: searchDocsSchema,
-      annotations: { openWorldHint: true, readOnlyHint: true },
+      outputSchema: searchDocsOutputSchema,
       scopeChallenge: requireScopes(SCOPE_READ),
     },
     async (input) => {
@@ -228,8 +291,10 @@ function setupMcpServer(): McpServer {
         0,
         input.limit,
       );
+      const payload = { results, total: results.length };
       return {
-        content: [{ text: JSON.stringify(results), type: "text" as const }],
+        content: [{ text: JSON.stringify(payload), type: "text" as const }],
+        structuredContent: payload,
       };
     },
   );
@@ -238,31 +303,70 @@ function setupMcpServer(): McpServer {
   server.registerTool(
     "create_issue",
     {
-      description:
-        "Create a new issue in the project tracker. Use when reporting bugs or requesting features.",
-      inputSchema: createIssueSchema,
       // A write that only adds: it deletes and overwrites nothing, so it is not
       // destructive. Each call creates a new issue, so it is not idempotent
       // either; only advertise idempotentHint: true if the handler deduplicates.
       annotations: { destructiveHint: false, idempotentHint: false, readOnlyHint: false },
+      description:
+        "Create a new issue in the project tracker and persist it. Use when reporting bugs or requesting features.",
+      inputSchema: createIssueSchema,
+      outputSchema: issueOutputSchema,
       // A token that can only read must not be able to write.
       scopeChallenge: requireScopes(SCOPE_READ, SCOPE_WRITE),
     },
-    async (input) => {
-      log("INFO", "tool:create_issue", { title: input.title });
-      const issueId = `ISSUE-${crypto.randomUUID()}`;
+    async (input, ctx) => {
+      const ownerTenant = resolveCallerTenant(ctx);
+      log("INFO", "tool:create_issue", { ownerTenant, title: input.title });
+      const record: StoredIssue = {
+        ...(input.assignee ? { assignee: input.assignee } : {}),
+        created_at: new Date().toISOString(),
+        description: input.description,
+        id: `ISSUE-${crypto.randomUUID()}`,
+        ownerTenant,
+        priority: input.priority,
+        title: input.title,
+      };
+      demoIssues.set(record.id, record);
+      const { ownerTenant: _omit, ...publicIssue } = record;
       return {
-        content: [
-          {
-            text: JSON.stringify({
-              id: issueId,
-              title: input.title,
-              priority: input.priority,
-              created_at: new Date().toISOString(),
-            }),
-            type: "text" as const,
-          },
-        ],
+        content: [{ text: JSON.stringify(publicIssue), type: "text" as const }],
+        structuredContent: publicIssue,
+      };
+    },
+  );
+
+  // get_issue tool — verifies caller-scoped read-after-write state
+  server.registerTool(
+    "get_issue",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: "Fetch a previously created issue owned by the caller's tenant.",
+      inputSchema: getIssueSchema,
+      outputSchema: issueOutputSchema,
+      scopeChallenge: requireScopes(SCOPE_READ),
+    },
+    async (input, ctx) => {
+      const ownerTenant = resolveCallerTenant(ctx);
+      const record = demoIssues.get(input.id);
+      if (!record || record.ownerTenant !== ownerTenant) {
+        return {
+          content: [
+            {
+              text: JSON.stringify({
+                error: "issue_not_found",
+                is_retriable: false,
+                message: `Issue ${input.id} was not found in your workspace.`,
+              }),
+              type: "text" as const,
+            },
+          ],
+          isError: true,
+        };
+      }
+      const { ownerTenant: _omit, ...publicIssue } = record;
+      return {
+        content: [{ text: JSON.stringify(publicIssue), type: "text" as const }],
+        structuredContent: publicIssue,
       };
     },
   );
@@ -291,9 +395,10 @@ function setupMcpServer(): McpServer {
 }
 
 // `createMcpHandler` builds a fresh McpServer for each request, so nothing is
-// shared between calls. It does no token verification and no Host or Origin
-// validation of its own; `handleRequest` below does both in front of it.
+// shared between calls. `legacy: "reject"` enforces MCP 2026-07-28 strictly;
+// switch to stateless legacy fallback only when a real 2025-era client requires it.
 const mcp = createMcpHandler(setupMcpServer, {
+  legacy: "reject",
   onerror: (error) => {
     log("ERROR", "mcp_handler_error", { error: error.message, stack: error.stack });
   },

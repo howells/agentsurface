@@ -1,7 +1,7 @@
 ---
 title: Idempotency and the Idempotency-Key Header
 description: Safe retry semantics for agent-driven write operations using request deduplication
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -103,7 +103,7 @@ async function handleCreateInvoice(req: Request, res: Response) {
   if (cached && cached.expiresAt > Date.now()) {
     res.writeHead(cached.status, {
       ...cached.headers,
-      "X-Idempotency-Cached": "true",
+      "Idempotency-Replayed": "true",
     });
     return res.end(JSON.stringify(cached.body));
   }
@@ -137,14 +137,26 @@ async function handleCreateInvoice(req: Request, res: Response) {
 }
 ```
 
-For production, move the store to Redis - but shared storage alone isn't enough. Two concurrent requests with the same key can both miss a plain `get` and both execute. Reserve the key atomically before doing the work, namespace it by caller and operation, and fingerprint the payload:
+For production, move the store to a shared atomic store (or your primary database transaction) — shared storage alone isn't enough because two concurrent requests with the same key can both miss a plain `get` and both execute. The minimal sketch below shows the atomic reservation, principal scoping, and payload fingerprinting; for production handlers, start from the fenced wrapper in `templates/errors-and-auth/idempotency-middleware.ts` and apply the crash-safety rules in the next section:
 
 ```typescript
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createClient } from "redis";
 
 const redis = createClient();
+const LEASE_SECONDS = 30; // short in-flight lease (renew while running in production)
 const TTL_SECONDS = 24 * 60 * 60; // published retention window
+
+// Fenced compare-and-set: only the worker that still holds the in-flight lease can
+// record the final result, preventing an expired worker from overwriting a successor.
+const COMPLETE_IF_OWNER_LUA = `
+local cur = redis.call('GET', KEYS[1])
+if not cur then return 0 end
+local entry = cjson.decode(cur)
+if entry.state ~= 'in_flight' or entry.owner ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+return 1
+`;
 
 async function handleCreateInvoice(req: Request, res: Response) {
   const idempotencyKey = req.headers.get("idempotency-key");
@@ -159,24 +171,36 @@ async function handleCreateInvoice(req: Request, res: Response) {
 
   // Scope by authenticated caller and operation (authorization runs first)
   const key = `idempotency:${req.principalId}:create-invoice:${idempotencyKey}`;
-  const fingerprint = createHash("sha256").update(JSON.stringify(req.body)).digest("hex");
+  // Fingerprint query string, effective mutation mode, preconditions, and body
+  const fingerprint = createHash("sha256")
+    .update(new URL(req.url).search)
+    .update("\n")
+    .update(req.headers.get("validate-only") ?? "")
+    .update("\n")
+    .update(req.headers.get("if-match") ?? "")
+    .update("\n")
+    .update(JSON.stringify(req.body))
+    .digest("hex");
 
-  // Atomically reserve the key; only one request can win
-  const reserved = await redis.set(key, JSON.stringify({ state: "in_flight", fingerprint }), {
-    NX: true,
-    EX: TTL_SECONDS,
-  });
+  // Atomically reserve the key with a unique owner token; only one request can win
+  const owner = randomUUID();
+  const reserved = await redis.set(
+    key,
+    JSON.stringify({ state: "in_flight", owner, fingerprint }),
+    { NX: true, EX: LEASE_SECONDS },
+  );
 
   if (!reserved) {
-    const entry = JSON.parse((await redis.get(key)) ?? "{}");
-    if (entry.fingerprint !== fingerprint) {
+    const raw = await redis.get(key);
+    const entry = raw ? JSON.parse(raw) : null;
+    if (entry && entry.fingerprint !== fingerprint) {
       return res.status(422).json({
         type: "https://example.com/errors/idempotency-key-reused",
         status: 422,
-        detail: "This Idempotency-Key was already used with a different request body",
+        detail: "This Idempotency-Key was already used with a different request",
       });
     }
-    if (entry.state === "in_flight") {
+    if (!entry || entry.state === "in_flight") {
       return res.status(409).json({
         type: "https://example.com/errors/request-in-progress",
         status: 409,
@@ -186,43 +210,68 @@ async function handleCreateInvoice(req: Request, res: Response) {
     }
     res.writeHead(entry.status, {
       "Content-Type": "application/json",
-      "X-Idempotency-Cached": "true",
+      "Idempotency-Replayed": "true",
     });
     return res.end(JSON.stringify(entry.body));
   }
 
-  // Execute operation
+  // Execute operation and finalize outcome; map completion-store errors to outcome-unknown
+  let status: number;
+  let body: unknown;
   try {
-    const invoice = await createInvoice(req.body);
-
-    await redis.set(
-      key,
-      JSON.stringify({ state: "done", fingerprint, status: 201, body: invoice }),
-      { EX: TTL_SECONDS },
-    );
-
-    res.writeHead(201);
-    res.end(JSON.stringify(invoice));
+    body = await createInvoice(req.body);
+    status = 201;
   } catch (err) {
     const errorResponse = toApiError(err);
-    await redis.set(
-      key,
-      JSON.stringify({
-        state: "done",
-        fingerprint,
-        status: errorResponse.status,
-        body: errorResponse,
-      }),
-      { EX: TTL_SECONDS },
-    );
-
-    res.writeHead(errorResponse.status);
-    res.end(JSON.stringify(errorResponse));
+    status = errorResponse.status;
+    body = errorResponse;
   }
+
+  // Fenced completion: write only if we still own the in-flight lease.
+  // Lost lease or store failure -> outcome-unknown (do not overwrite a successor).
+  let saved = 0;
+  try {
+    saved = Number(
+      await redis.eval(COMPLETE_IF_OWNER_LUA, {
+        keys: [key],
+        arguments: [
+          owner,
+          JSON.stringify({ state: "done", fingerprint, status, body }),
+          String(TTL_SECONDS),
+        ],
+      }),
+    );
+  } catch {
+    saved = 0;
+  }
+  if (saved !== 1) {
+    return res.status(500).json({
+      type: "https://example.com/errors/outcome-unknown",
+      title: "Outcome unknown",
+      status: 500,
+      detail:
+        "Operation outcome could not be recorded safely (lease lost or store error); check resource state before retrying.",
+      is_retriable: false,
+    });
+  }
+
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
 }
 ```
 
-The sketch above doesn't cover a handler that runs longer than its reservation, or a crash after the effect but before the result is stored. The [Next.js template](https://github.com/howells/agentsurface/blob/main/templates/errors-and-auth/idempotency-middleware.ts) handles both: it renews an owned in-flight lease while the handler runs, only the owner can record the outcome, and a thrown error is recorded as an outcome-unknown 500 instead of releasing the key. A handler that knows nothing happened can release the key explicitly so a retry runs again.
+### Crash Safety and External Side Effects
+
+A Redis lease alone deduplicates overlapping HTTP requests, **not** a crash between committing a business write and saving the response in Redis. If the process dies or loses its lease after the write commits, a Redis-only layer cannot tell whether the effect happened.
+
+Pick the durability mechanism that matches the write:
+
+- **Single database write:** store the idempotency record (key, principal, route, fingerprint, status, response) in the **same database transaction** as the business write. Either both commit or neither does.
+- **External side effect (payment, email, third-party API):** persist an operation intent record locally first with a stable, deterministic downstream idempotency key derived from `(tenant, principal, operation, idempotencyKey)`, pass that key to the downstream provider, and reconcile unknown outcomes against the downstream provider before retrying.
+- **Reauthorize every replay:** authenticate and authorize the caller against the current tenant, actor, and operation _before_ looking up or returning a cached response, so a revoked credential cannot read a previously stored result.
+- **Never auto-release on ambiguous failures:** only release an in-flight key when you know no side effect occurred (for example, validation failed or ingress rejected the request before calling the handler). If a downstream call times out or returns a `503` after work may have started, record an outcome-unknown error and require state reconciliation instead of silently re-executing.
+
+The [Next.js template](https://github.com/howells/agentsurface/blob/main/templates/errors-and-auth/idempotency-middleware.ts) implements the Redis lease, fenced completion, explicit release, and fail-closed lost-lease handling, and documents where to plug in transactional storage or downstream idempotency keys. Verify three scenarios in tests: post-commit/pre-response crash, lease expiry under a slow handler, and ambiguous downstream failure.
 
 ## When Idempotency Keys Are Required
 
@@ -243,21 +292,28 @@ Idempotency keys handle retries safely. `Retry-After` headers tell the agent _wh
 - `Retry-After` tells the agent how long to wait before sending that safe retry
 
 ```typescript
-async function createWithRetry(data: InvoiceData): Promise<Invoice> {
+async function createWithRetry(data: InvoiceData, maxAttempts = 5): Promise<Invoice> {
   const key = randomUUID();
 
-  while (true) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await createInvoiceIdempotent(data, key);
     } catch (err) {
-      if (err instanceof ApiError && err.problem?.is_retriable) {
-        const waitMs = err.problem.retry_after_ms || 1000;
+      // Stop immediately on non-retriable errors, replayed failures, or unknown outcomes
+      if (
+        err instanceof ApiError &&
+        err.problem?.is_retriable === true &&
+        !err.replayed &&
+        attempt < maxAttempts
+      ) {
+        const waitMs = err.problem.retry_after_ms ?? 1000 * 2 ** (attempt - 1);
         await sleep(waitMs);
         continue; // Same key ensures deduplication on retry
       }
       throw err;
     }
   }
+  throw new Error("Exhausted retry attempts");
 }
 ```
 
@@ -266,10 +322,11 @@ async function createWithRetry(data: InvoiceData): Promise<Invoice> {
 - [ ] POST/PATCH/DELETE operations require `Idempotency-Key` header
 - [ ] Idempotency-Key is generated once per logical operation (not per retry attempt)
 - [ ] Server stores responses for a published retention window, reserves keys atomically, and rejects a reused key with a different payload
-- [ ] Cached responses include `X-Idempotency-Cached: true` header
+- [ ] Replayed responses include `Idempotency-Replayed: true` header
+- [ ] Replays re-check current tenant, actor, and operation authorization before returning stored output
 - [ ] Duplicate requests return the original response without re-executing
-- [ ] Failed requests are also cached to prevent infinite retries on permanent errors
-- [ ] Redis or equivalent distributed store is used for multi-instance deployments
+- [ ] Permanent failures are cached; ambiguous downstream failures are not auto-released
+- [ ] Local DB writes commit the idempotency record in the same transaction; external writes forward a stable downstream key and reconcile unknown outcomes
 
 ## Related Pages
 

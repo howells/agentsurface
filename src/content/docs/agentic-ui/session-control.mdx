@@ -1,7 +1,7 @@
 ---
 title: Session Control
 description: The controller layer between the UI and the agent loop - modes, subagent surfacing, tool approvals, thread state, and mid-run steering that turn a chat box into a supervised session.
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -83,12 +83,13 @@ Steering works best when the underlying run has checkpoints. If all state lives 
 
 AG-UI, originated at CopilotKit, is the current de facto layer for streaming agent state and steering events to a UI across vendors, adopted via SDKs rather than a pinned spec version; see the [Emerging Standards Watchlist](/docs/protocols/emerging-standards) for its status.
 
-<Callout type="info">
-  Voice barge-in - interrupting a speaking or acting agent by talking over it - is the canonical
-  hard case of mid-run steering, because it collapses the pause, the new instruction, and the
-  acknowledgment into a single real-time channel. It is out of scope for this guide's current
-  coverage.
-</Callout>
+### Real-Time Media Turns and Interruption
+
+Voice and video barge-in — interrupting a speaking or acting agent by talking over it — collapses pause, new instruction, and acknowledgment into one real-time channel. When a session supports live media or streaming turns, enforce three controller invariants:
+
+- **Tag every turn with a monotonic `turn_id`.** Attach `turn_id` to every tool call spawned during that turn.
+- **Suppress late side effects from superseded turns.** Enforce the `turn_id` check at commit time (not only at dispatch): if the user interrupts mid-utterance and starts `turn_id + 1`, drop late local state updates from `turn_id`, prevent unstarted writes from executing, and explicitly track/surface any external write that was already dispatched before interruption so the user can see or compensate for it.
+- **Distinguish interruption from durable task cancellation.** Stopping audio playback or pivoting a conversation should not silently orphan or abort an already-committed durable background job — surface active jobs explicitly and require a separate cancel action when the user wants to stop them.
 
 ## Failure Modes
 

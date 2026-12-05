@@ -1,7 +1,7 @@
 ---
 title: Safety Rails
 description: Dry-run mode, confirmation bypass, structured missing-flag errors, and response sanitization against prompt injection
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -89,8 +89,7 @@ $ mytool users delete --status suspended --json
 {
   "error": "confirmation_required",
   "message": "This operation affects 23 users. Pass --yes to confirm.",
-  "would_affect": 23,
-  "flag_required": "--yes"
+  "suggestions": ["Re-run with --dry-run to preview, then pass --yes to execute."]
 }
 # exit code: 2
 
@@ -99,9 +98,11 @@ $ mytool users delete --status suspended --yes --json
 {"deleted": 23}
 ```
 
-The non-interactive detection matters because agents often run in pseudo-TTY contexts (e.g., inside CI, inside a shell spawned by another process). Do not rely solely on TTY detection - check for `--yes` explicitly when performing irreversible operations.
+The non-interactive detection matters because agents often run in pseudo-TTY contexts (e.g., inside CI, inside a shell spawned by another process). Do not rely solely on TTY detection - check for `--yes` explicitly when performing irreversible operations. Throw `CliError` inside `runCommand` (from `templates/cli-and-evals/cli-envelope.ts`) so control flow halts immediately rather than falling through after a declined confirmation:
 
 ```typescript
+import { CliError, ExitCode } from "./cli-envelope";
+
 async function confirmDestructiveOperation(
   flags: Flags,
   message: string,
@@ -112,19 +113,22 @@ async function confirmDestructiveOperation(
   }
 
   if (!isTTY()) {
-    exitWithError({
-      error: "confirmation_required",
-      message: `${message} Pass --yes to confirm.`,
-      would_affect: affectedCount,
-      flag_required: "--yes",
-      code: 2,
-    });
+    throw new CliError(
+      "confirmation_required",
+      `${message} (would affect ${affectedCount}). Pass --yes to confirm.`,
+      {
+        exitCode: ExitCode.USAGE_ERROR,
+        suggestions: ["Re-run with --dry-run to preview, then pass --yes to execute."],
+      },
+    );
   }
 
   // Interactive confirmation for TTY users
   const confirmed = await prompt(`${message} Continue? [y/N] `);
   if (!confirmed) {
-    exitWithError({ error: "cancelled", message: "Operation cancelled by user", code: 1 });
+    throw new CliError("cancelled", "Operation cancelled by user", {
+      exitCode: ExitCode.FAILURE,
+    });
   }
 }
 ```
@@ -149,39 +153,37 @@ In non-TTY contexts, missing required flags should never produce an interactive 
 {
   "error": "missing_required_flags",
   "message": "Required flags are missing",
-  "missing": [
+  "suggestions": ["Run with --help --json to inspect required flags and types."],
+  "invalid_args": [
     {
-      "flag": "--name",
-      "description": "Display name for the user",
-      "type": "string"
+      "arg": "--name",
+      "reason": "required flag missing",
+      "expected": "string (Display name for the user)"
     },
     {
-      "flag": "--email",
-      "description": "Email address",
-      "type": "string",
-      "format": "email"
+      "arg": "--email",
+      "reason": "required flag missing",
+      "expected": "string (format: email)"
     }
   ]
 }
 ```
 
-The `missing_required_flags` error shape is important: it tells the agent exactly which flags are missing and their types, allowing it to construct a corrected invocation on the next attempt.
+The `missing_required_flags` error shape is important: it tells the agent exactly which flags are missing and their expected types, allowing it to construct a corrected invocation on the next attempt.
 
 ```typescript
 function validateRequiredFlags(flags: Flags, required: FlagDefinition[]): void {
   const missing = required.filter((def) => flags[def.name] === undefined);
 
   if (missing.length > 0 && !isTTY()) {
-    exitWithError({
-      error: "missing_required_flags",
-      message: "Required flags are missing",
-      missing: missing.map((def) => ({
-        flag: `--${def.name}`,
-        description: def.description,
-        type: def.type,
-        format: def.format,
+    throw new CliError("missing_required_flags", "Required flags are missing", {
+      exitCode: ExitCode.USAGE_ERROR,
+      invalidArgs: missing.map((def) => ({
+        arg: `--${def.name}`,
+        reason: "required flag missing",
+        expected: def.format ? `${def.type} (format: ${def.format})` : def.type,
       })),
-      code: 2,
+      suggestions: ["Run with --help --json to inspect required flags and types."],
     });
   }
 
@@ -273,7 +275,7 @@ $ mytool users delete --confirm-token drydel_01HV3K8MNP_1711108800 --json
 {"deleted": 23}
 ```
 
-This pattern is optional - it ensures the agent is executing precisely the operation it previewed, not a new version of the command constructed with potentially different parameters. For that to hold, the server must bind the token to the reviewed action (its parameters and resolved targets) and check it again when the real operation runs; a token that is merely accepted proves nothing about what was previewed.
+This pattern is optional — it ensures the agent is executing precisely the operation it previewed, not a new command constructed with different parameters or against a resource that changed in the meantime. For that to hold, the server must bind the token to the reviewed action (canonical input hash, resolved target IDs, and resource version/ETag), mark it single-use with a short expiry, and reject execution with `409 Conflict` if the underlying resource changed after preview. See [Test Modes and Sandboxes](/docs/api-surface/test-modes-and-sandboxes) for the matching HTTP dry-run contract.
 
 ## Scoring Rubric
 

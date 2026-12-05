@@ -1,7 +1,7 @@
 ---
 title: Agent Identity
-description: First-class agent principals, audit trails, and the actor chain
-lastVerified: 2026-10-29
+description: First-class agent principals, ownership and lifecycle, audit trails, and the actor chain
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -51,6 +51,16 @@ RFC 8693 Token Exchange enables the orchestrator to derive narrow, time-limited 
 - Actor chain via the `act` claim
 
 See [Token Exchange](/docs/authentication/token-exchange) for the full details.
+
+## Ownership and Lifecycle
+
+Treating an agent as a first-class principal only works if it has the same lifecycle governance as a human account:
+
+- **Named human owner.** Every non-human agent principal must be bound to an accountable human owner (or team role with an on-call owner) in your identity directory or Agent System of Record. Orphaned agents with no owner should be flagged and suspended automatically.
+- **Principal inventory.** Maintain a machine-queryable registry of every active agent principal, its owner, granted scopes, allowed target resources, and last-used timestamp so security teams can audit non-human access without scraping config files.
+- **Bounded expiry and rotation.** Give agent registrations and delegated grants explicit lifetimes rather than permanent credentials. Require periodic re-attestation for long-running unattended agents.
+- **Owner-tied deprovisioning.** When a human owner changes role or leaves the organization (joiner-mover-leaver), automatically suspend or transfer their owned agent principals rather than letting background automations keep running under stale authority.
+- **Cascading revocation.** Revoking a human owner's grant, a user's OAuth consent, or a parent orchestrator's session must cascade immediately to short-lived exchanged tokens and queued approvals (re-checking grant validity before executing queued work).
 
 ## JWT Claims for Agent Identity
 
@@ -122,11 +132,12 @@ Include the original human instruction if available:
 
 ```json
 {
-  "timestamp": "2025-04-17T10:22:01.432Z",
+  "timestamp": "2026-10-17T10:22:01.432Z",
   "agent_id": "orchestrator_agent",
   "agent_name": "InvoiceSummary",
+  "owner_id": "usr_01HV3K8MNP",
   "task_id": "task_abc123",
-  "human_instruction": "Summarize outstanding invoices for Q1 2025",
+  "human_instruction": "Summarize outstanding invoices for Q3 2026",
   "action": "list_invoices",
   "resource": "/invoices",
   "method": "GET",
@@ -153,7 +164,7 @@ Any client can set this header. Use it only for non-security purposes: returning
 
 ## Payment Mandates
 
-A payment mandate is a specialization of agent identity. Instead of proving _who_ the agent is, it proves the agent is _authorized to make a specific payment_ on a user's behalf. AP2-style signed intent binds an agent, a user, an amount cap, and a merchant scope into a single verifiable credential - the same scoped, delegated, auditable pattern as the actor chain above, applied to spending authority rather than API access. The token-narrowing and `act`-claim machinery on this page is what a mandate specializes: authority that a downstream merchant or payment network can verify without trusting the caller's self-description. See [Payments](/docs/agentic-commerce/payments) for how UCP, AP2, and x402 serialize this primitive.
+A payment mandate applies this same delegated, scoped, auditable identity pattern to spending authority (binding agent, user, amount cap, and merchant scope into a verifiable credential). See [Payments](/docs/agentic-commerce/payments) for UCP, AP2, and x402 mandate formats.
 
 ## Web Bot Auth
 
@@ -174,10 +185,12 @@ None of this is ready to implement today. The concrete, shippable pieces are DPo
 ## Checklist
 
 - [ ] Agents have distinct principals, not a shared service account
+- [ ] Every agent principal has a named human owner, bounded lifetime, and an entry in the principal inventory
+- [ ] Owner offboarding or role changes automatically suspend or transfer owned agent principals, and revocation cascades to delegated tokens and queued actions
 - [ ] Token Exchange is used to derive sub-agent tokens with narrower scope
 - [ ] Sub-agent scopes cannot exceed parent scope
 - [ ] JWT includes `sub`, `act`, `agent_name`, `task_id`, `parent_task_id`
-- [ ] Audit logs include both `agent_id` and `actor_chain` (for delegation)
+- [ ] Audit logs include both `agent_id`, `owner_id`, and `actor_chain` (for delegation)
 - [ ] Human instruction is captured and threaded through all downstream actions
 - [ ] Parent task ID is propagated on every sub-agent call
 

@@ -1,12 +1,14 @@
 ---
 title: Retrieval and Job Contracts
-description: Document pagination, asynchronous jobs, bulk operations, GraphQL failures, and schema coverage
-lastVerified: 2026-10-29
+description: Document pagination, durable long-running async job handles, cancellation, bulk operations, GraphQL failures, and schema coverage
+lastVerified: 2026-12-05
 ---
 
 ## Summary
 
 A published schema is useful when it explains what clients can safely do next. Describe limits, completion, partial failure, and retries alongside successful data. Apply pagination to collections, durable job handles to long-running work, and bulk semantics to operations that genuinely need multiple items.
+
+This page covers the **product-side contract** your API exposes to agents that run for hours or days. For the agent-side runtime that replays and checkpoints workflows across crashes (Temporal, Restate, DBOS), see [Durable Execution](/docs/agents/durable-execution).
 
 ## Pagination
 
@@ -14,11 +16,18 @@ For REST collections, document ordering, maximum page size, continuation represe
 
 For GraphQL, connection-style pagination can expose edges and `pageInfo` with cursors and end-of-list state. The [GraphQL pagination guide](https://graphql.org/learn/pagination/) describes the pattern; GraphQL itself does not require every collection to use it. Bound requested sizes and describe cursor scope and ordering.
 
-## Asynchronous operations
+## Asynchronous Operations and Durable Job Contracts
 
-Return a durable operation identifier and a documented way to retrieve status when work outlives the request. A REST contract can use `202 Accepted`, a status URL, and a polling interval. A GraphQL mutation can return a typed job object and a status query. Document queued, running, succeeded, failed, expired, and cancellation behavior where supported. Retry guidance must distinguish checking an existing job from creating another one.
+When work outlives an HTTP request — exports, migrations, document parsing, multi-hour agent tasks — expose a complete long-running operation contract rather than holding a socket open and timing out:
 
-Verify the final result and terminal error as well as initial acceptance. State retention time, ownership, authorization, and whether an interrupted request may already have started work.
+- **Separate acceptance from completion.** Return `202 Accepted` with a stable `job_id`, `status_url` (or `Location` header), initial state (`queued` or `running`), monotonic `version` / `sequence`, and a `Retry-After` polling hint. For GraphQL, return a typed `Job` object and a status query.
+- **Idempotent job creation.** Require an `Idempotency-Key` on job creation (see [Idempotency](/docs/error-handling/idempotency)) so retrying a timed-out `POST` returns the existing `job_id` instead of launching duplicate work. Retry guidance must distinguish polling an existing job from creating a new one.
+- **Explicit state machine and cancellation races.** Document every state (`queued`, `running`, `waiting_approval`, `succeeded`, `partial_failure`, `failed`, `canceled`, `expired`) and publish a `POST /jobs/{id}/cancel` (or `DELETE`) endpoint. State explicitly which terminal state wins if `cancel` races with completion — and never silently drop a cancel request after the job already committed.
+- **Completion events plus authoritative status lookup.** Emit signed completion and state-change webhooks (with unique, non-timestamp event IDs and monotonic `version` numbers — see [Webhooks and Events](/docs/api-surface/webhooks-events)), and keep the status endpoint authoritative so an agent that misses a callback or receives out-of-order events can reconcile by fetching `GET /jobs/{id}`. Document event replay retention.
+- **Per-item partial failure and result retention.** For batch or multi-step jobs, report succeeded and failed item IDs with per-item RFC 9457 error objects instead of collapsing partial success into a generic `500`. Publish how long results remain readable (`result_expires_at`) and how an interrupted caller resumes reading output.
+- **Post-revocation reauthorization.** Check the caller's current tenant, principal, and scopes on every status read, result download, and resume call — revoking a token or offboarding an agent's owner must immediately block access to in-flight job outputs and halt unstarted steps.
+
+On MCP servers, the same contract maps to the **MCP Tasks** extension (moved out of MCP core into an extension in `2026-07-28`); on the agent runtime side, durable workflow engines pair with these job handles to wait across restarts without burning compute (see [Durable Execution](/docs/agents/durable-execution)).
 
 Model providers now offer their own long-running tool controls, which don't replace a durable job contract on your API. OpenAI added async tool calling, mid-turn steering and reasoning-effort changes for GPT-6 Astra on [2026-09-03](https://developers.openai.com/api/docs/changelog), and the Agents API public beta (2026-09-10) is a managed, durable-session service that handles orchestration, compaction and recovery. It is a different product from the open-source Agents SDK, so don't use the names interchangeably.
 

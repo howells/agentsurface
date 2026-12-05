@@ -1,16 +1,14 @@
 {
-  "version": "1.0",
-  "serverInfo": {
-    "name": "example-mcp-server",
-    "title": "Example MCP Server",
-    "version": "1.0.0"
-  },
-  "description": "Replace with what the server does and when agents should use it. Do not list tools here: clients read them from the live server.",
-  "transport": {
-    "type": "streamable-http",
-    "endpoint": "https://example.com/mcp"
-  },
-  "authentication": {
-    "required": true
-  }
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.example/mcp-server",
+  "title": "Example MCP Server",
+  "description": "Describe what the server does and when to use it. Tools come from server/discover.",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://example.com/mcp",
+      "supportedProtocolVersions": ["2026-07-28"]
+    }
+  ]
 }

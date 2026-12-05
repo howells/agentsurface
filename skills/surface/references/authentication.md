@@ -25,9 +25,11 @@ to score: report the dimension as not applicable and say so.
   user; client credentials for a service), scoped and time-bounded, with issuer,
   audience, expiry and permissions validated server-side.
 - **3**: Level 2 plus verified discovery (RFC 9728 metadata where applicable),
-  tested renewal, revocation and wrong-user/wrong-resource rejection, and
-  attributable actions. Token exchange and other extensions only where the use
-  case needs them.
+  tested renewal, revocation (cascading to delegated tokens and queued actions)
+  and wrong-user/wrong-resource rejection, attributable actions, and owner-tied
+  agent principal lifecycle (named owner, inventory, expiry, offboarding
+  deprovisioning) where non-human principals exist. Token exchange, MCP gateway
+  brokerage, CIBA, or RFC 8628 Device Grant where the use case requires them.
 
 Interactive consent when connecting is fine; a login page or CAPTCHA on routine
 requests isn't. Don't mark a consumer integration down for lacking client
@@ -48,13 +50,16 @@ credentials: MCP treats user consent as the core case and M2M as optional.
 
 ## Facts models get wrong
 
-**OAuth 2.1 is still an Internet-Draft** (draft-16, 2026-09-03; MCP 2026-07-28
-cites draft-13). Never call it an RFC. It mandates PKCE on every authorization
-code flow, removes implicit and password grants, requires exact redirect URIs,
-bans tokens in query strings, and requires public-client refresh tokens to be
-rotated or sender-constrained.
+**OAuth 2.1 is still an Internet-Draft** (currently `draft-ietf-oauth-v2-1-17`;
+MCP 2026-07-28 pins an earlier draft). Never call it an RFC. It mandates PKCE on
+every authorization code flow, removes implicit and password grants, requires
+exact redirect URIs, bans tokens in query strings, and requires public-client
+refresh tokens to be rotated or sender-constrained.
 
-**Protected-resource metadata** (RFC 9728):
+**Protected-resource metadata** (RFC 9728): although `authorization_servers` is
+optional in general RFC 9728, **MCP authorization discovery requires
+`authorization_servers`** and uses path-inserted discovery
+(`/.well-known/oauth-protected-resource/<path>`) before falling back to root:
 
 ```json
 {

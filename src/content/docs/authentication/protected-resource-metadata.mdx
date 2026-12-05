@@ -1,7 +1,7 @@
 ---
 title: Protected Resource Metadata
 description: RFC 9728 resource server discovery for OAuth-protected APIs and MCP servers
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -114,31 +114,56 @@ DPoP is not part of this discovery flow in the ratified MCP spec - see [DPoP](/d
 
 When a client calls your resource server, it:
 
-1. Fetches `/.well-known/oauth-protected-resource`
+1. Fetches `/.well-known/oauth-protected-resource` (or the path-inserted metadata URI for a path-scoped resource)
 2. Validates that the `resource` value matches the URL it is calling
-3. Fetches the listed authorization server's metadata and obtains a token for that resource
-4. Includes a DPoP proof only if `dpop_bound_access_tokens_required` is `true` (or the token is DPoP-bound)
+3. Fetches the listed authorization server's metadata and obtains a token for that resource — requesting a DPoP-bound token if `dpop_bound_access_tokens_required` is `true`
+4. Selects the HTTP `Authorization` scheme from the issued token's `token_type` (`DPoP` vs `Bearer`), failing closed if the resource requires DPoP and the issued token is not DPoP-bound
 
-The resource server, not the client, validates each token: signature against the authorization server's keys (or introspection for opaque tokens), plus `iss` and `aud`.
+The resource server, not the client, validates each token: signature against the authorization server's keys (or introspection for opaque tokens), plus `iss`, `aud`, `exp`, and `cnf.jkt`.
 
 ```typescript
-// MCP client example (simplified)
-async function callResourceServer(token: string, endpoint: string) {
-  // Fetch metadata
-  const metadata = await fetch("https://api.example.com/.well-known/oauth-protected-resource").then(
-    (r) => r.json(),
-  );
+interface IssuedToken {
+  accessToken: string;
+  tokenType: string; // e.g. "Bearer" or "DPoP" (compared case-insensitively)
+}
 
-  // If this resource requires sender-constrained tokens, send a DPoP proof
-  const headers: Record<string, string> = {};
-  if (metadata.dpop_bound_access_tokens_required) {
-    headers.Authorization = `DPoP ${token}`;
-    headers.DPoP = await generateDPopProof("GET", endpoint, token);
-  } else {
-    headers.Authorization = `Bearer ${token}`;
+// Client example: verify metadata and resource match before sending credentials,
+// select the HTTP auth scheme from the issued token, and fail closed on mismatch.
+async function callResourceServer(issued: IssuedToken, resourceOrigin: string, endpoint: string) {
+  const target = new URL(endpoint);
+  const expectedResource = new URL(resourceOrigin);
+  if (target.origin !== expectedResource.origin) {
+    throw new Error("Endpoint origin does not match the intended resource");
   }
 
-  const res = await fetch(endpoint, { headers });
+  const metaRes = await fetch(`${expectedResource.origin}/.well-known/oauth-protected-resource`);
+  if (!metaRes.ok) {
+    throw new Error(`Protected resource metadata fetch failed (${metaRes.status})`);
+  }
+  const metadata = (await metaRes.json()) as {
+    resource?: string;
+    dpop_bound_access_tokens_required?: boolean;
+  };
+  if (metadata.resource !== expectedResource.origin) {
+    throw new Error("Protected resource metadata does not match the target resource");
+  }
+
+  const scheme = issued.tokenType.toLowerCase();
+  if (metadata.dpop_bound_access_tokens_required && scheme !== "dpop") {
+    throw new Error("Resource requires a DPoP-bound token; obtain one before calling");
+  }
+
+  const headers: Record<string, string> = {};
+  if (scheme === "dpop") {
+    headers.Authorization = `DPoP ${issued.accessToken}`;
+    headers.DPoP = await generateDPopProof("GET", target.href, issued.accessToken);
+  } else if (scheme === "bearer") {
+    headers.Authorization = `Bearer ${issued.accessToken}`;
+  } else {
+    throw new Error(`Unsupported OAuth token_type: ${issued.tokenType}`);
+  }
+
+  const res = await fetch(target.href, { headers });
   return res.json();
 }
 ```
@@ -146,11 +171,13 @@ async function callResourceServer(token: string, endpoint: string) {
 <Callout type="info">
   Current `2026-07-28` behavior: the metadata document itself is unchanged, but two client
   obligations around it tighten. Clients must validate the `iss` parameter on the authorization
-  response against the issuer they discovered through this document, per RFC 9207 (SEP-2468), and
-  must store client credentials keyed by that issuer rather than by resource, re-registering when a
-  resource's `authorization_servers` entry changes (SEP-2352). A stable, correct `issuer` in your
-  authorization server metadata matters more than before: changing it invalidates every client
-  credential registered against it.
+  response whenever present (and require it when the authorization server advertises
+  `authorization_response_iss_parameter_supported: true`), per RFC 9207 (SEP-2468). Clients must
+  also key stored client credentials by issuer rather than by resource, selecting existing
+  credentials for the new issuer before attempting registration when a resource's
+  `authorization_servers` entry changes (SEP-2352). A stable, correct `issuer` in your authorization
+  server metadata matters more than before: changing it invalidates every client credential bound to
+  the old issuer.
 </Callout>
 
 ## Minimal Metadata for Simple APIs

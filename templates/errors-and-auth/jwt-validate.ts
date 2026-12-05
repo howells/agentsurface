@@ -18,6 +18,11 @@ import { NextResponse } from "next/server";
 /**
  * JWT claims with agent-specific fields
  */
+interface ActorClaim {
+  sub: string;
+  act?: ActorClaim;
+}
+
 interface AgentJWTPayload extends JWTPayload {
   iss: string; // issuer
   aud: string | string[]; // audience
@@ -25,9 +30,10 @@ interface AgentJWTPayload extends JWTPayload {
   nbf?: number; // not before
   iat?: number; // issued at
   sub: string; // subject (user ID)
-  azp?: string; // authorized party (agent ID)
-  act?: {
-    sub: string; // subject in delegation chain
+  azp?: string; // authorized party (OAuth client ID, not a delegated actor)
+  act?: ActorClaim; // RFC 8693 delegation chain
+  cnf?: {
+    jkt?: string; // RFC 9449 DPoP key thumbprint; Bearer endpoints must reject tokens carrying this
   };
   scope?: string; // space-separated scopes
 }
@@ -39,6 +45,7 @@ interface AgentJWTPayload extends JWTPayload {
 export class JWTValidator {
   private readonly expectedIssuer: string;
   private readonly expectedAudience: string | string[];
+  private readonly expectedTyp: string | null;
   private readonly allowedAlgorithms: string[];
   private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
 
@@ -46,17 +53,31 @@ export class JWTValidator {
     jwksUri: string;
     expectedIssuer: string;
     expectedAudience: string | string[];
+    /** Defaults to RFC 9068 `"at+jwt"`. Pass `null` only if your IdP omits `typ`. */
+    expectedTyp?: string | null;
     allowedAlgorithms?: string[];
   }) {
     this.expectedIssuer = opts.expectedIssuer;
     this.expectedAudience = opts.expectedAudience;
+    if (
+      opts.expectedTyp !== undefined &&
+      opts.expectedTyp !== null &&
+      opts.expectedTyp.trim().length === 0
+    ) {
+      throw new Error(
+        "expectedTyp must be a non-empty string, or pass null explicitly to disable typ validation",
+      );
+    }
+    this.expectedTyp = opts.expectedTyp === undefined ? "at+jwt" : opts.expectedTyp;
     this.allowedAlgorithms = opts.allowedAlgorithms ?? ["RS256", "ES256"];
     this.jwks = createRemoteJWKSet(new URL(opts.jwksUri));
   }
 
   /**
-   * Validate a JWT. jwtVerify checks the signature, the algorithm allowlist,
-   * `iss`, `aud`, `exp` and `nbf`, and throws on any failure.
+   * Validate a Bearer JWT. jwtVerify checks the signature, the algorithm
+   * allowlist, `iss`, `aud`, `exp`, `nbf`, and optional `typ`. Rejects
+   * sender-constrained (`cnf.jkt`) tokens on the Bearer path per RFC 9449 §7.2
+   * so a DPoP-bound token cannot be downgraded to Bearer.
    */
   async validateToken(token: string): Promise<AgentJWTPayload> {
     const { payload } = await jwtVerify(token, this.jwks, {
@@ -64,8 +85,16 @@ export class JWTValidator {
       audience: this.expectedAudience,
       issuer: this.expectedIssuer,
       requiredClaims: ["sub", "exp"],
+      ...(this.expectedTyp !== null ? { typ: this.expectedTyp } : {}),
     });
-    return payload as AgentJWTPayload;
+    const claims = payload as AgentJWTPayload;
+    if (typeof claims.sub !== "string" || claims.sub.length === 0) {
+      throw new Error("Access token is missing a non-empty sub claim");
+    }
+    if (claims.cnf?.jkt) {
+      throw new Error("DPoP-bound access token cannot be presented with the Bearer scheme");
+    }
+    return claims;
   }
 }
 
@@ -79,17 +108,29 @@ function requireEnv(name: string): string {
 
 /**
  * Singleton validator instance, configured from JWKS_URI, EXPECTED_ISSUER and
- * EXPECTED_AUDIENCE. A missing variable throws: a validator that silently
- * trusted a placeholder issuer would be worse than one that does not start.
+ * EXPECTED_AUDIENCE. Defaults `expectedTyp` to RFC 9068 `"at+jwt"`. Set
+ * EXPECTED_TOKEN_TYP to a non-empty string if your IdP uses another `typ`;
+ * an empty EXPECTED_TOKEN_TYP fails loudly rather than silently disabling the
+ * check (instantiate `new JWTValidator({ ..., expectedTyp: null })` explicitly
+ * only when your IdP omits `typ`).
  */
 let globalValidator: JWTValidator | null = null;
 
 export function getJWTValidator(): JWTValidator {
-  globalValidator ??= new JWTValidator({
-    expectedAudience: requireEnv("EXPECTED_AUDIENCE"),
-    expectedIssuer: requireEnv("EXPECTED_ISSUER"),
-    jwksUri: requireEnv("JWKS_URI"),
-  });
+  if (!globalValidator) {
+    const rawTyp = process.env.EXPECTED_TOKEN_TYP;
+    if (rawTyp !== undefined && rawTyp.trim().length === 0) {
+      throw new Error(
+        'EXPECTED_TOKEN_TYP cannot be empty; unset it for "at+jwt" or pass expectedTyp: null to JWTValidator explicitly',
+      );
+    }
+    globalValidator = new JWTValidator({
+      expectedAudience: requireEnv("EXPECTED_AUDIENCE"),
+      expectedIssuer: requireEnv("EXPECTED_ISSUER"),
+      expectedTyp: rawTyp === undefined ? "at+jwt" : rawTyp.trim(),
+      jwksUri: requireEnv("JWKS_URI"),
+    });
+  }
   return globalValidator;
 }
 
@@ -161,15 +202,23 @@ export async function jwtProxy(req: NextRequest): Promise<NextResponse> {
 
   // Attach validated claims to request headers for downstream routes. Every
   // identity header is set or deleted here, so a value the client sent never
-  // reaches a route handler.
+  // reaches a route handler. Keep OAuth client (`client_id`/`azp`) distinct
+  // from a delegated agent actor (`act.sub`).
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-user-claims", JSON.stringify(claims));
   requestHeaders.set("x-user-id", claims.sub);
-  if (claims.azp) {
-    requestHeaders.set("x-agent-id", claims.azp);
+  const clientId = typeof claims.client_id === "string" ? claims.client_id : claims.azp;
+  if (clientId) {
+    requestHeaders.set("x-client-id", clientId);
   } else {
-    requestHeaders.delete("x-agent-id");
+    requestHeaders.delete("x-client-id");
   }
+  if (claims.act?.sub) {
+    requestHeaders.set("x-actor-id", claims.act.sub);
+  } else {
+    requestHeaders.delete("x-actor-id");
+  }
+  requestHeaders.delete("x-agent-id");
 
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
@@ -181,8 +230,9 @@ export async function jwtProxy(req: NextRequest): Promise<NextResponse> {
  * ```typescript
  * export const GET = withJWTValidation(async (req: NextRequest, claims) => {
  *   const userId = claims.sub;
- *   const agentId = claims.azp;
- *   console.log(`Agent ${agentId} acting on behalf of ${userId}`);
+ *   const actorId = claims.act?.sub; // delegated agent actor (never fall back to azp)
+ *   const clientId = typeof claims.client_id === "string" ? claims.client_id : claims.azp;
+ *   console.log(`Client ${clientId} (actor ${actorId ?? "direct"}) acting for ${userId}`);
  *
  *   return NextResponse.json({ data: '...' });
  * });

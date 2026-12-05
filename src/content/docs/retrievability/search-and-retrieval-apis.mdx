@@ -1,22 +1,30 @@
 ---
 title: Search and Retrieval APIs
-description: Exposing a documented query surface so agents can find your product's data instead of scraping it
-lastVerified: 2026-10-29
+description: Exposing a documented hybrid query surface with explicit abstention, permission parity, and high-concurrency support so agents can retrieve your product's data reliably
+lastVerified: 2026-12-05
 ---
 
 Agents need a callable way to search or retrieve your product's data - support articles, catalog items, records, documents - that returns structured, attributable results. A search box built for a browser is not that surface: it returns HTML, not a contract an agent can call directly.
 
 ## What a retrieval endpoint needs
 
+- **Documented retrieval modes and filter semantics.** Declare whether the endpoint runs `keyword` (BM25), `semantic` (vector), or `hybrid` (BM25 + vector fusion), and state explicitly which filters are **strict** (hard exclusion before ranking) versus **soft** (ranking boosts). Agents need exact filtering on IDs, dates, statuses, and prices — a vector-only endpoint that treats `status=active` as a hint causes hallucinated actions.
 - **A documented query parameter set.** Free-text query, structured filters, sort order, and result shape belong in your API spec, not only in UI behavior. See [OpenAPI for Agents](/docs/api-surface/openapi-for-agents).
-- **A stable result schema.** Every result needs an identifier, a title or summary, enough content to be useful without a follow-up call, and a canonical URL or resource reference. Returning bare IDs forces the agent into N follow-up calls to resolve what it just found.
-- **Relevance signals.** If your endpoint ranks results, expose the score or rank alongside each item so an agent can compare the top result with the tenth. A relevance score is not calibrated confidence or a probability that the result is true. Document the metric behind it (for example BM25, cosine similarity or a reranker score), its direction (higher is better, or lower is), and whether scores are comparable across queries, or only within one result list. If you can't make that promise, expose rank instead.
-- **A documented empty-result and no-match behavior.** Distinguish "zero results because nothing matched" from "the query was invalid." An agent needs to know whether to retry with a broader query or stop.
+- **A stable result schema.** Every result needs an identifier, a title or summary, bounded passage-level excerpts useful without a follow-up call, and a canonical URL or resource reference. Returning bare IDs forces the agent into N follow-up calls to resolve what it just found.
+- **Relevance and grounding signals.** If your endpoint ranks results, expose the score or rank alongside each item so an agent can compare the top result with the tenth. A relevance score is not calibrated confidence or a probability that the result is true. Document the metric behind it (for example BM25, cosine similarity, RRF rank, or a reranker score), its direction, and whether scores are comparable across queries or only within one result list.
+- **Explicit abstention, empty, and degraded statuses.** Distinguish four outcomes in a typed `status` field:
+  1. `ok` — confident matches returned.
+  2. `empty` — query succeeded, zero matching records exist in scope.
+  3. `insufficient_evidence` (abstention) — candidates fell below your grounding threshold or lacked required attribute matches; include a machine-readable `reason` so the agent abstains or broadens its query instead of fabricating an answer from weak top-k snippets.
+  4. `degraded` — one branch of a hybrid search (for example the semantic or reranker leg) timed out or failed; never disguise a timed-out branch as a valid empty result.
 
 ## Result shape example
 
 ```json
 {
+  "status": "ok",
+  "mode": "hybrid",
+  "snapshot_token": "snap_20261205_091500Z",
   "results": [
     {
       "id": "doc_9f21",
@@ -32,7 +40,15 @@ Agents need a callable way to search or retrieve your product's data - support a
 }
 ```
 
-Every field here answers a question the agent otherwise has to guess at: what did I find, how well does it match the query (by a score whose meaning you document), where did it come from, is there more, and how much more.
+Every field here answers a question the agent otherwise has to guess at: whether the search succeeded or degraded, which retrieval mode ran, which snapshot the results came from, how well each item matches, where it came from, and whether more pages exist.
+
+## High Intra-Task Concurrency and Fan-Out
+
+Human search sends one query every few seconds. An agent often fans out 5–20 parallel sub-queries in a single reasoning turn (checking multiple entities, filters, or phrasings simultaneously):
+
+- **Expose a batch or multi-query endpoint** (or server-side hybrid multi-query) so an agent can send related sub-queries in one round-trip with shared authentication and connection overhead.
+- **Return a `snapshot_token` (or index version)** so parallel sub-queries and follow-up pagination pages read a consistent view of the corpus rather than mixing pre- and post-update documents.
+- **Publish per-turn fan-out caps, per-query deadlines, and rate limits** explicitly (`RateLimit` / `RateLimit-Policy` headers), and return partial/degraded status rather than hanging the whole turn when one sub-query hits its deadline.
 
 ## Structured versus free-text retrieval
 
@@ -40,4 +56,4 @@ Not every retrieval need is a search box. Agents often need typed queries over s
 
 ## What not to duplicate here
 
-Chunking prose so an agent can retrieve a self-contained answer from it is a content-authoring concern, covered in [Content Structure](/docs/discovery/content-structure). Building a vector index or embeddings pipeline to power semantic search over your own corpus is an implementation choice; the current best-practice patterns for that live in [Agent Retrieval](/docs/agent-retrieval) as inventory, not as a requirement of this dimension. The score covers whether the capability is reachable, documented, and returns agent-usable results; which retrieval technology sits behind it is out of scope.
+Chunking prose so an agent can retrieve a self-contained answer from it is a content-authoring concern, covered in [Content Structure](/docs/discovery/content-structure). Building a vector index or hybrid-search backend (such as Turbopuffer, Qdrant, or Postgres with pgvector + BM25) over your own corpus is an implementation choice; current best-practice patterns for that live in [Agent Retrieval](/docs/agent-retrieval) as inventory, not as a requirement of this dimension. The score covers whether the capability is reachable, documented, permission-scoped, and returns agent-usable results; which search engine sits behind it is out of scope.

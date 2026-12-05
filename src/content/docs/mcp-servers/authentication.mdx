@@ -1,7 +1,7 @@
 ---
 title: MCP Authentication
-description: Securing MCP servers with bearer tokens, identity proxies, and OAuth 2.1
-lastVerified: 2026-10-29
+description: Securing MCP servers with bearer tokens, identity proxies, MCP gateways, and OAuth 2.1
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -122,10 +122,25 @@ app.post("/mcp", (req, res, next) => {
 ```
 
 <Callout type="warn">
-  Only accept identity headers from a trusted proxy IP range. If any client can send `X-User-Id:
-  admin`, your authorization is meaningless. Configure your server to only accept these headers from
-  the proxy's known IP addresses.
+  Never trust raw identity headers (`X-User-Id`, `X-User-Scopes`) from an untrusted network path.
+  Strip inbound identity headers at the ingress boundary, authenticate the proxy or gateway to the
+  backend (mTLS or a signed gateway assertion, not IP allowlisting alone), and reject direct
+  requests that bypass the gateway.
 </Callout>
+
+## Gateway-Ready MCP Servers
+
+In enterprise deployments, agents rarely connect directly to every MCP server with raw API keys or broad human tokens. An **MCP gateway** sits in front of one or more MCP servers, authenticates the agent and human principal, evaluates read/write/destructive policy, gates high-risk calls behind human approval, and brokers short-lived credentials to downstream backends so raw secrets never enter the agent's context or sandbox.
+
+Design your MCP server to cooperate cleanly with a gateway:
+
+- **Trusted ingress and header stripping.** Strip client-supplied identity headers at the gateway, authenticate the gateway to your backend (mTLS or signed short-lived assertion), and validate the `Mcp-Method` and `Mcp-Name` HTTP headers against the JSON-RPC body (SEP-2243; HTTP 400 on mismatch) so gateway policy cannot be bypassed by body/header disagreement.
+- **Explicit read / write / destructive scopes per tool.** Map every tool to a distinct scope tier (for example `billing:read`, `billing:write`, `billing:delete`) and enforce it server-side with `scopeChallenge`. Never hide a destructive mutation under a general `write` or `read` scope.
+- **Structured `approval_required` response with resume ID.** When a gateway or server holds a call for human sign-off, return a structured result carrying an `approval_id` / `resume_id`, expiry, and summary of the proposed action — bound single-use to the verified principal, tenant, and exact operation parameters. Re-verify the owner's grant at execution time so a queued destructive action cannot outlive a revoked token or offboarded owner.
+- **Credential brokerage.** Keep downstream SaaS/API secrets inside the gateway or vault; issue audience-bound, short-lived tokens per call rather than injecting long-lived keys into the agent runtime.
+- **Audit correlation ID.** Propagate and log a correlation ID (`trace_id` / `task_id`) alongside `sub`, `act`, `Mcp-Method`, `Mcp-Name`, and the policy/approval decision.
+
+See [Standards and Protocols Catalog](/docs/tooling-catalog/standards-and-protocols) for current MCP gateway and agent-identity platforms, and [Human Approval](/docs/tool-design/human-approval) for the approval and resume contract.
 
 ## Approach 3: OAuth 2.1 with PKCE
 

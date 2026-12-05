@@ -45,6 +45,9 @@
       "name": "Create Agent",
       "description": "Create a new AI agent with a specified configuration, model and tools.",
       "tags": ["agents", "create", "configuration"],
+      "securityRequirements": [
+        { "schemes": { "exampleOAuth": { "list": ["agents:read", "agents:write"] } } }
+      ],
       "examples": [
         "Create an agent named 'Support Analyzer' to analyze support tickets for priority and sentiment",
         "Create a lightweight agent for quick customer inquiries with a maximum of 10 steps"
@@ -57,6 +60,7 @@
       "name": "List Agents",
       "description": "Retrieve a paginated list of agents with filtering and sorting.",
       "tags": ["agents", "list", "search"],
+      "securityRequirements": [{ "schemes": { "exampleOAuth": { "list": ["agents:read"] } } }],
       "examples": [
         "Show me all active agents",
         "List agents created in the last 7 days, starting with the most recent"
@@ -69,6 +73,9 @@
       "name": "Run Agent",
       "description": "Execute an agent with input data and stream its progress until it finishes.",
       "tags": ["agents", "execute", "tasks"],
+      "securityRequirements": [
+        { "schemes": { "exampleOAuth": { "list": ["agents:read", "agents:execute"] } } }
+      ],
       "examples": [
         "Run the Support Analyzer agent on ticket SUP-12345",
         "Execute the Quick Responder with a customer message and wait up to 2 minutes"
@@ -81,6 +88,7 @@
       "name": "Monitor Execution",
       "description": "Check the status of an agent execution and retrieve its results when complete.",
       "tags": ["agents", "status", "results"],
+      "securityRequirements": [{ "schemes": { "exampleOAuth": { "list": ["agents:read"] } } }],
       "examples": [
         "Check the status of execution abc123",
         "Get the results of the last run of the Support Analyzer"
@@ -93,6 +101,9 @@
       "name": "Update Agent",
       "description": "Modify an agent's configuration, name, tools or settings.",
       "tags": ["agents", "update", "configuration"],
+      "securityRequirements": [
+        { "schemes": { "exampleOAuth": { "list": ["agents:read", "agents:write"] } } }
+      ],
       "examples": [
         "Update the Support Analyzer agent to use a smaller model",
         "Add the 'email_send' tool to the Support Analyzer and increase max_steps to 25"

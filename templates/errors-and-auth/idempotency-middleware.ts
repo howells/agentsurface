@@ -19,15 +19,25 @@
  * - Outcomes are recorded, failures included, so a retry never turns a
  *   permanent error into a different result. A thrown error is logged and
  *   recorded as an unknown outcome, because effects may already have happened.
- *   A handler that knows nothing happened can release the key with
- *   releaseIdempotencyKey(). 429 and 503 are released automatically: they tell
- *   the client to retry the same request, so the retry has to run
- * - Replays return the original status, headers and body bytes, JSON or not
+ *   A handler that knows nothing happened (for example, pre-write validation
+ *   failure or an ingress 429 before any side effect) can release the key
+ *   explicitly with releaseIdempotencyKey(). Do not auto-release on 503/5xx
+ *   after a handler has started executing, because a downstream write may
+ *   already have committed
+ * - Replays return the original status, headers and body bytes, JSON or not,
+ *   marked with `Idempotency-Replayed: true`. Reauthorize the caller against
+ *   the current tenant, principal and operation before serving any replay
+ * - Limitation: a Redis lease guards overlapping HTTP requests, not a crash
+ *   between committing a write and storing the Redis entry. For local DB
+ *   writes, store the idempotency row in the same DB transaction; for external
+ *   writes, persist an operation record and forward a stable downstream
+ *   idempotency key with reconciliation on unknown outcomes
  *
  * <CUSTOMISE>
  * - Set IDEMPOTENCY_TTL_SECONDS to your published retention window (24h is common)
- * - Pass getPrincipalId, resolving the caller from your verified auth (a validated
- *   JWT's `sub`, a session). Run auth before this wrapper
+ * - Pass getPrincipalId, resolving the caller (tenant + actor) from verified
+ *   auth and authorization checks. Run auth + authz before this wrapper so
+ *   revoked principals cannot read replayed responses
  * - Set REDIS_URL
  * </CUSTOMISE>
  */
@@ -38,12 +48,10 @@ import { NextResponse } from "next/server";
 import { Redis } from "ioredis";
 
 const IDEMPOTENCY_TTL_SECONDS = 86_400; // published retention window
-const LEASE_TTL_MS = 30_000; // how long a crashed request blocks its key
-const LEASE_RENEW_MS = 10_000; // renew well before the lease expires
+const LEASE_RENEW_MS = 10_000; // keep ownership refreshed while executing
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
-const IDEMPOTENCY_REPLAY_HEADER = "x-idempotency-replayed";
+const IDEMPOTENCY_REPLAY_HEADER = "Idempotency-Replayed";
 const RELEASE_HEADER = "x-idempotency-release"; // internal; stripped before responding
-const RETRY_STATUSES = new Set([429, 503]); // never recorded: the retry must run
 
 let redis: Redis | null = null;
 
@@ -59,9 +67,10 @@ function getRedisClient(): Redis {
 }
 
 /**
- * Returns the authenticated caller (user, client or tenant id) from verified
- * credentials. Reading it from a header the client sends lets any caller claim
- * another principal and replay their responses.
+ * Authenticates AND authorizes the caller for this route before any replay
+ * lookup, then returns a stable tenant-and-actor principal key (never from a
+ * client-controlled header). Throw or reject on auth/authz failure so a
+ * revoked or unauthorized caller cannot read a replayed response.
  */
 export type PrincipalResolver = (req: NextRequest) => string | Promise<string>;
 
@@ -172,7 +181,14 @@ function unknownOutcome(): NextResponse {
  *     const result = await createResource(body);
  *     return NextResponse.json(result, { status: 201 });
  *   },
- *   { getPrincipalId: async (req) => (await verifyAccessToken(req)).sub },
+ *   {
+ *     getPrincipalId: async (req) => {
+ *       const claims = await verifyAccessToken(req);
+ *       // Enforce current operation authorization BEFORE any replay lookup
+ *       await assertAuthorized(claims, "resources:create");
+ *       return `${claims.tenant_id}:${claims.sub}`;
+ *     },
+ *   },
  * );
  * ```
  */
@@ -200,21 +216,30 @@ export function withIdempotency(
     const principal = await options.getPrincipalId(req);
     const cacheKey = `idempotency:${principal}:${route}:${idempotencyKey}`;
     const rawBody = await req.clone().text();
-    // The query string is part of the request: ?dry_run=true is not the same operation
+    // Fingerprint query string, effective mutation mode, preconditions, and body so
+    // ?dry_run=true, Validate-Only: true, or a different If-Match cannot replay a real write.
+    const validateOnly = req.headers.get("validate-only") ?? "";
+    const ifMatch = req.headers.get("if-match") ?? "";
     const fingerprint = createHash("sha256")
       .update(req.nextUrl.search)
+      .update("\n")
+      .update(validateOnly)
+      .update("\n")
+      .update(ifMatch)
       .update("\n")
       .update(rawBody)
       .digest("hex");
     const client = getRedisClient();
     const owner = randomUUID();
 
-    // Atomically reserve the key as a lease; only one request can win
+    // Atomically reserve the key for the full retention window rather than a short
+    // disappearing TTL, so an expired/crashed worker can never silently vanish and admit
+    // a duplicate write. Pair with DB transaction fencing or a stable downstream key.
     const reserved = await client.set(
       cacheKey,
       JSON.stringify({ fingerprint, owner, state: "in_flight" } satisfies IdempotencyEntry),
-      "PX",
-      LEASE_TTL_MS,
+      "EX",
+      IDEMPOTENCY_TTL_SECONDS,
       "NX",
     );
 
@@ -227,7 +252,7 @@ export function withIdempotency(
           422,
           "https://api.example.com/errors/idempotency-key-reused",
           "Idempotency key reused",
-          "This Idempotency-Key was already used with a different query string or request body",
+          "This Idempotency-Key was already used with a different query string, mode, precondition, or request body",
           false,
         );
       }
@@ -236,65 +261,89 @@ export function withIdempotency(
           409,
           "https://api.example.com/errors/request-in-progress",
           "Request in progress",
-          "A request with this Idempotency-Key is still being processed",
+          "A request with this Idempotency-Key is still in flight or left unresolved after a crash. Reconcile resource state before retrying with a new key.",
           true,
         );
       }
       return replayResponse(entry);
     }
 
-    // Keep the lease alive while the handler runs
+    // Keep the reservation timestamp refreshed while the handler and finalization run
+    let leaseLost = false;
     const renewal = setInterval(() => {
       client
-        .eval(RENEW_SCRIPT, 1, cacheKey, owner, String(LEASE_TTL_MS))
+        .eval(RENEW_SCRIPT, 1, cacheKey, owner, String(IDEMPOTENCY_TTL_SECONDS * 1000))
+        .then((res) => {
+          if (res !== 1) {
+            leaseLost = true;
+            console.error(`idempotency ownership lost during renewal for ${cacheKey}`);
+          }
+        })
         .catch((error: unknown) => {
-          // A failed renewal must not crash the process; the fenced write below
-          // reports a lost lease if the key expired meanwhile.
+          leaseLost = true;
           console.error(`idempotency lease renewal failed for ${cacheKey}`, error);
         });
     }, LEASE_RENEW_MS);
 
-    let response: NextResponse;
     try {
-      response = await handler(req);
-    } catch (error) {
-      // Effects may already have happened, so do not release the key: record an
-      // unknown outcome that retries with this key replay.
-      console.error(`handler threw under idempotency key ${cacheKey}`, error);
-      response = unknownOutcome();
+      let response: NextResponse;
+      try {
+        response = await handler(req);
+      } catch (error) {
+        // Effects may already have happened, so do not release the key: record an
+        // unknown outcome that retries with this key replay.
+        console.error(`handler threw under idempotency key ${cacheKey}`, error);
+        response = unknownOutcome();
+      }
+
+      // Only release the key when the handler explicitly certifies that no side
+      // effect occurred (via releaseIdempotencyKey). Never auto-release on 503/5xx
+      // because a downstream write may have committed before the error returned.
+      if (response.headers.get(RELEASE_HEADER)) {
+        response.headers.delete(RELEASE_HEADER);
+        try {
+          await client.eval(RELEASE_SCRIPT, 1, cacheKey, owner);
+        } catch (error) {
+          // Handler certified no side effect occurred; log the cleanup error rather
+          // than letting a Redis outage mask the handler's clean pre-write error.
+          console.error(`idempotency key release failed for ${cacheKey}`, error);
+        }
+        return response;
+      }
+
+      if (leaseLost) {
+        return unknownOutcome();
+      }
+
+      // Record every outcome, failures included, so a retry gets the same answer
+      try {
+        const entry: IdempotencyEntry = {
+          fingerprint,
+          state: "done",
+          ...(await serializeResponse(response)),
+        };
+        const recorded = await client.eval(
+          COMPLETE_SCRIPT,
+          1,
+          cacheKey,
+          owner,
+          JSON.stringify(entry),
+          String(IDEMPOTENCY_TTL_SECONDS),
+        );
+        if (recorded !== 1) {
+          console.error(`idempotency ownership lost before finalization for ${cacheKey}`);
+          return unknownOutcome();
+        }
+      } catch (error) {
+        // Finalization failed after the handler ran; fail closed with outcome-unknown.
+        console.error(`idempotency finalization failed for ${cacheKey}`, error);
+        return unknownOutcome();
+      }
+
+      return response;
     } finally {
       clearInterval(renewal);
     }
-
-    // 429 and 503 ask the client to retry the same request, so replaying them
-    // would make the documented retry-with-the-same-key flow impossible.
-    if (response.headers.get(RELEASE_HEADER) || RETRY_STATUSES.has(response.status)) {
-      await client.eval(RELEASE_SCRIPT, 1, cacheKey, owner);
-      response.headers.delete(RELEASE_HEADER);
-      return response;
-    }
-
-    // Record every outcome, failures included, so a retry gets the same answer
-    const entry: IdempotencyEntry = {
-      fingerprint,
-      state: "done",
-      ...(await serializeResponse(response)),
-    };
-    const recorded = await client.eval(
-      COMPLETE_SCRIPT,
-      1,
-      cacheKey,
-      owner,
-      JSON.stringify(entry),
-      String(IDEMPOTENCY_TTL_SECONDS),
-    );
-    if (recorded !== 1) {
-      // The lease was lost (for example, Redis evicted it). Another request may
-      // have run; surface that rather than claiming a clean result.
-      console.error(`idempotency lease lost for ${cacheKey}`);
-    }
-
-    return response;
   };
 }
 

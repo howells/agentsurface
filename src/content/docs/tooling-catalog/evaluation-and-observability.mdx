@@ -1,7 +1,7 @@
 ---
 title: Evaluation and Observability
-description: AI evals, traces, monitoring, guardrails, policy, and security tooling
-lastVerified: 2026-10-29
+description: AI evals, traces, crawler analytics, monitoring, guardrails, policy, and security tooling
+lastVerified: 2026-12-05
 ---
 
 Use these when agent behavior must be measurable, regressions must be caught, or untrusted inputs and sensitive data need explicit controls.
@@ -31,6 +31,7 @@ First check whether your agent framework already ships an exporter for the backe
 | [New Relic AI Monitoring](https://docs.newrelic.com/docs/ai-monitoring/intro-to-ai-monitoring/) | docs.newrelic.com  | APM-backed AI monitoring for LLM calls, vector stores, latency, tokens, cost, and feedback | Conditional | Use when New Relic is already the production observability system; keep AI evals in a dedicated eval loop.                                                                                 |
 | [SigNoz LLM Observability](https://signoz.io/docs/llm-observability/)                           | signoz.io          | OpenTelemetry-native LLM observability integrations and dashboards                         | Conditional | Good for open-source or self-hosted teams that want GenAI telemetry beside traces, logs, and metrics.                                                                                      |
 | [AgentOps](https://docs.agentops.ai/v2/introduction)                                            | docs.agentops.ai   | Agent session tracing, replay, and analytics                                               | Watch       | Relevant for agent-specific debugging; evaluate ecosystem fit.                                                                                                                             |
+| [Profound](https://www.tryprofound.com/)                                                        | tryprofound.com    | AI visibility and CDN/server-log bot & crawler analytics (Agent Analytics)                 | Conditional | Useful for separating verified AI crawler fetches from citations and assistant-driven conversions where client-side JS trackers are blind.                                                 |
 
 ## Guardrails, Security, and Policy Tools
 

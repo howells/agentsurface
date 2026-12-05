@@ -2,17 +2,17 @@
   "title": "Discovery & AEO",
   "pages": [
     "index",
-    "llms-txt",
-    "agents-md",
-    "agent-skills",
+    "robots-txt",
     "structured-data",
     "content-negotiation",
     "well-known-endpoints",
-    "dns-discovery",
-    "robots-txt",
-    "content-structure",
-    "aeo-checklist",
+    "agent-skills",
     "catalogs-and-feeds",
-    "commercial-and-entity-discovery"
+    "content-structure",
+    "commercial-and-entity-discovery",
+    "agents-md",
+    "llms-txt",
+    "dns-discovery",
+    "aeo-checklist"
   ]
 }

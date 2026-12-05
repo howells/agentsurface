@@ -1152,11 +1152,23 @@ export const glossaryTerms: GlossaryTerm[] = [
     name: "Capability Declaration",
     category: "Agent infrastructure",
     definition:
-      "The part of a protocol handshake where a client and server each state which optional features they support.",
+      "How a client and server state which optional protocol features they support so neither side calls an unimplemented method.",
     detail:
-      "MCP clients and servers declare capabilities such as sampling, resource subscriptions, or elicitation during initialization, so neither side calls a feature the other doesn't implement. Getting this declaration right avoids silent failures where a client assumes support that was never advertised.",
+      "In MCP 2026-07-28, servers advertise supported versions and capabilities via `server/discover` while clients carry `clientCapabilities` in per-request `_meta` (replacing the 2025-11-25 `initialize` handshake). Getting capability declaration right avoids silent failures where a client assumes support that was never advertised.",
     aliases: ["capability declaration"],
     href: "/docs/protocols/mcp#capability-declaration",
+  },
+  {
+    id: "mcp-gateway",
+    acronym: "MCP Gateway",
+    name: "MCP Gateway",
+    category: "Auth & identity",
+    definition:
+      "An identity-aware proxy in front of one or more MCP servers that enforces per-operation authorization, approval gates, credential brokerage, and audit logging.",
+    detail:
+      "Instead of letting agents hold raw API keys or broad grants, an MCP gateway inspects verified principal identity and MCP HTTP headers (`Mcp-Method`, `Mcp-Name`), distinguishes read, write, and destructive operations, routes high-risk calls through human approval, and brokers short-lived scoped credentials to downstream backends.",
+    aliases: ["MCP gateway", "MCP gateways"],
+    href: "/docs/mcp-servers/authentication#gateway-ready-mcp-servers",
   },
   {
     id: "llm-as-judge",
@@ -1448,11 +1460,11 @@ export const glossaryTerms: GlossaryTerm[] = [
     id: "code-execution-mode",
     acronym: "Code Mode",
     name: "Code Execution Mode",
-    category: "Agent infrastructure",
+    category: "Agent readiness",
     definition:
-      "Having an agent write and run code against a set of APIs, instead of calling each API through a separate tool call.",
+      "Having an agent write and run code against a set of APIs, typed SDKs, or CLIs instead of calling each operation through a separate tool call.",
     detail:
-      "Rather than making a tool call per operation, the agent writes a short program that chains several calls together and runs it in a sandbox, returning only the final result. It cuts the token and round-trip cost of a long tool-calling sequence, at the cost of needing a code execution environment the agent can trust.",
+      "Rather than making a tool call per operation, the agent writes a short program that chains several calls together and runs it in an isolated sandbox, returning only the shaped final result. It cuts the token and round-trip cost of broad catalogs and loops, at the cost of needing sandbox isolation and brokered credentials.",
     aliases: ["code execution mode", "code mode"],
     href: "/docs/mcp-servers/code-execution",
   },
@@ -1466,7 +1478,7 @@ export const glossaryTerms: GlossaryTerm[] = [
     detail:
       "Loading tools on demand keeps the token cost of tool definitions down and reduces the chance an agent picks the wrong tool from a long, mostly-irrelevant list. It trades a small amount of orchestration complexity, deciding which tools to load when, for a smaller and more relevant working set.",
     aliases: ["dynamic tool loading"],
-    href: "/docs/tool-design/token-budget#dynamic-tool-loading",
+    href: "/docs/tool-design/tool-curation#dynamic-tool-selection",
   },
   {
     id: "tool-curation",

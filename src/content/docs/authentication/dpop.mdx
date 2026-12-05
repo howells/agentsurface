@@ -1,7 +1,7 @@
 ---
 title: "DPoP: Demonstrating Proof-of-Possession"
 description: "RFC 9449 sender-constrained tokens, preventing token replay attacks"
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -96,72 +96,139 @@ The `jti` must be unique per request to prevent replay. Use a UUID. If the serve
 
 ## Server-Side: Validating DPoP Proofs
 
+Validate every required claim explicitly (do not rely on type casts), derive the expected `htu` from your server's trusted external origin and path (never from unverified `Host` or `X-Forwarded-*` headers), and record each `jti` in a bounded, atomic store such as Redis `SET NX EX` for the full acceptance window.
+
 ```typescript
 import { calculateJwkThumbprint, decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
+import type { Redis } from "ioredis";
 
-// Store of seen JTIs to prevent replay. Keep each entry for the whole
-// acceptance window below (iat skew plus max age); use Redis in production.
-const seenJtis = new Set<string>();
+const MAX_CLOCK_SKEW_SECONDS = 60;
+const MAX_PROOF_AGE_SECONDS = 300;
+// Retain replay keys strictly past the worst-case acceptance window (future skew + max age + 5s buffer)
+const JTI_TTL_SECONDS = MAX_CLOCK_SKEW_SECONDS + MAX_PROOF_AGE_SECONDS + 5;
 
-async function validateDPopProof(
-  dpopHeader: string,
-  method: string,
-  uri: string,
-  accessToken: string,
-): Promise<{ thumbprint: string }> {
-  // Read the header first, without verifying: the proof's own public key
-  // is embedded in it, so there is nothing to verify against yet.
-  const protectedHeader = decodeProtectedHeader(dpopHeader);
+class DpopAuthError extends Error {
+  constructor(
+    readonly code: "invalid_dpop_proof" | "invalid_token" | "use_dpop_nonce",
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
-  if (protectedHeader.typ !== "dpop+jwt" || !protectedHeader.jwk) {
-    throw new Error("Not a DPoP proof, or missing public key in header");
+async function validateDPopProof(opts: {
+  dpopHeader: string;
+  method: string;
+  /** Trusted external URI assembled from configured origin + route path. */
+  trustedUri: string;
+  accessToken: string;
+  /** Expected thumbprint from the validated access token's `cnf.jkt`. */
+  expectedThumbprint: string;
+  expectedNonce?: string;
+  redis: Redis;
+}): Promise<void> {
+  let protectedHeader: ReturnType<typeof decodeProtectedHeader>;
+  try {
+    protectedHeader = decodeProtectedHeader(opts.dpopHeader);
+  } catch {
+    throw new DpopAuthError("invalid_dpop_proof", "Malformed DPoP proof header");
   }
 
-  const publicKey = await importJWK(protectedHeader.jwk, protectedHeader.alg);
+  if (
+    protectedHeader.typ !== "dpop+jwt" ||
+    typeof protectedHeader.alg !== "string" ||
+    typeof protectedHeader.jwk !== "object" ||
+    protectedHeader.jwk === null ||
+    Array.isArray(protectedHeader.jwk)
+  ) {
+    throw new DpopAuthError("invalid_dpop_proof", "Not a DPoP proof, or missing public key");
+  }
+  if (!["ES256", "EdDSA"].includes(protectedHeader.alg)) {
+    throw new DpopAuthError("invalid_dpop_proof", `Unsupported DPoP alg: ${protectedHeader.alg}`);
+  }
+  // Reject private key material in the embedded JWK (RFC 9449 §4.3)
+  if ("d" in protectedHeader.jwk) {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP header JWK must be public only");
+  }
 
-  // Now verify the signature, allowing only asymmetric algorithms
-  const { payload } = await jwtVerify(dpopHeader, publicKey, {
-    algorithms: ["ES256", "EdDSA"],
-    typ: "dpop+jwt",
-  });
+  let payload: Record<string, unknown>;
+  let thumbprint: string;
+  try {
+    const publicKey = await importJWK(protectedHeader.jwk, protectedHeader.alg);
+    ({ payload } = await jwtVerify(opts.dpopHeader, publicKey, {
+      algorithms: ["ES256", "EdDSA"],
+      typ: "dpop+jwt",
+      requiredClaims: ["jti", "htm", "htu", "iat", "ath"],
+    }));
+    thumbprint = await calculateJwkThumbprint(protectedHeader.jwk);
+  } catch {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP proof signature or JWK is invalid");
+  }
 
-  // Verify claims
+  if (
+    typeof payload.jti !== "string" ||
+    typeof payload.htm !== "string" ||
+    typeof payload.htu !== "string" ||
+    typeof payload.iat !== "number" ||
+    typeof payload.ath !== "string"
+  ) {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP proof is missing required typed claims");
+  }
+
   const now = Math.floor(Date.now() / 1000);
-  if ((payload.iat as number) > now + 60) {
-    throw new Error("DPoP proof issued in the future");
+  if (payload.iat > now + MAX_CLOCK_SKEW_SECONDS) {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP proof issued in the future");
   }
-  if ((payload.iat as number) < now - 300) {
-    throw new Error("DPoP proof is stale");
+  if (payload.iat <= now - MAX_PROOF_AGE_SECONDS) {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP proof is stale");
   }
 
-  if (payload.htm !== method) {
-    throw new Error(`DPoP htm does not match request method: ${payload.htm} vs ${method}`);
+  // HTTP methods are case-sensitive (RFC 9110 §9.1); compare exact tokens
+  if (payload.htm !== opts.method) {
+    throw new DpopAuthError(
+      "invalid_dpop_proof",
+      `DPoP htm does not match request method: ${payload.htm} vs ${opts.method}`,
+    );
   }
 
   // htu excludes query and fragment on both sides
-  const target = new URL(uri);
-  const proofTarget = new URL(payload.htu as string);
-  if (`${proofTarget.origin}${proofTarget.pathname}` !== `${target.origin}${target.pathname}`) {
-    throw new Error(`DPoP htu does not match request URI: ${payload.htu} vs ${uri}`);
+  const target = new URL(opts.trustedUri);
+  let proofTarget: URL;
+  try {
+    proofTarget = new URL(payload.htu);
+  } catch {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP htu is not a valid URI");
+  }
+  if (
+    proofTarget.search !== "" ||
+    proofTarget.hash !== "" ||
+    `${proofTarget.origin}${proofTarget.pathname}` !== `${target.origin}${target.pathname}`
+  ) {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP htu does not match request URI");
+  }
+
+  if (opts.expectedNonce && payload.nonce !== opts.expectedNonce) {
+    throw new DpopAuthError("use_dpop_nonce", "Fresh DPoP nonce required");
   }
 
   // ath binds the proof to this access token
-  const ath = createHash("sha256").update(accessToken).digest("base64url");
+  const ath = createHash("sha256").update(opts.accessToken).digest("base64url");
   if (payload.ath !== ath) {
-    throw new Error("DPoP ath does not match the presented access token");
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP ath does not match the access token");
   }
 
-  // Check JTI for replay
-  const jti = payload.jti as string;
-  if (seenJtis.has(jti)) {
-    throw new Error("DPoP JTI has been replayed");
+  // Verify JWK thumbprint against token's cnf.jkt BEFORE recording jti
+  if (thumbprint !== opts.expectedThumbprint) {
+    throw new DpopAuthError("invalid_token", "DPoP thumbprint does not match token cnf.jkt");
   }
-  seenJtis.add(jti);
 
-  // Return the thumbprint for comparison with the token's cnf.jkt
-  const thumbprint = await calculateJwkThumbprint(protectedHeader.jwk);
-  return { thumbprint };
+  // Reserve jti atomically for longer than the proof can remain valid
+  const replayKey = `dpop:jti:${thumbprint}:${payload.jti}`;
+  const reserved = await opts.redis.set(replayKey, "1", "EX", JTI_TTL_SECONDS, "NX");
+  if (reserved !== "OK") {
+    throw new DpopAuthError("invalid_dpop_proof", "DPoP JTI has been replayed");
+  }
 }
 ```
 
@@ -184,37 +251,82 @@ When issuing an access token, the authorization server includes the DPoP proof's
 
 On every request, the server verifies:
 
-1. The DPoP proof is valid (signature, `typ`, `htm`, `htu`, `iat`, `ath`, `jti`, and `nonce` if required)
-2. The DPoP proof's JWK thumbprint matches the token's `cnf.jkt` claim
+1. The access token itself is valid (`alg`, signature, `iss`, `aud`, `exp`, `typ`) and carries a `cnf.jkt` binding.
+2. The DPoP proof is valid (`typ`, signature, `htm`, `htu`, `iat`, `ath`, atomic `jti`, and `nonce` if enforced).
+3. The DPoP proof's JWK thumbprint matches `cnf.jkt`.
+4. If the deployment also accepts Bearer tokens on other routes, the Bearer validator rejects any token carrying `cnf.jkt` (RFC 9449 §7.2) so a sender-constrained token can never be downgraded to Bearer.
 
 If an attacker steals the token but not the private key, they cannot create a valid DPoP proof with the matching thumbprint.
 
 ```typescript
 import { jwtVerify } from "jose";
+import type { Redis } from "ioredis";
 
-async function validateTokenAndDPoP(
-  authorization: string, // "DPoP <token>"
-  dpopHeader: string,
-  method: string,
-  uri: string,
-) {
-  const [scheme, token] = authorization.split(" ");
-  if (scheme !== "DPoP" || !token) {
-    throw new Error("DPoP-bound tokens must use the DPoP authorization scheme");
+async function validateTokenAndDPoP(opts: {
+  authorization: string; // "DPoP <token>"
+  dpopHeader: string;
+  method: string;
+  trustedUri: string;
+  expectedIssuer: string;
+  expectedAudience: string;
+  expectedNonce?: string;
+  redis: Redis;
+}) {
+  const match = /^DPoP +(\S+)$/i.exec(opts.authorization);
+  const token = match?.[1];
+  if (!token) {
+    throw new DpopAuthError("invalid_token", "DPoP-bound tokens must use the DPoP scheme");
   }
 
-  // Validate the access token (a JWT here; opaque tokens need introspection)
-  const { payload: tokenPayload } = await jwtVerify(token, jwks);
-
-  // Full proof validation, including ath against this token
-  const { thumbprint } = await validateDPopProof(dpopHeader, method, uri, token);
+  // Validate the access token's issuer, audience, algorithm, and expiry.
+  // Allowlist client-side JOSE token/signature errors (401) so JWKS outages
+  // (ERR_JWKS_TIMEOUT, ERR_JWKS_INVALID, ERR_JOSE_GENERIC on HTTP 503, fetch
+  // errors) rethrow and surface as 503 instead of false 401s.
+  const INVALID_TOKEN_JOSE_CODES = new Set([
+    "ERR_JWT_EXPIRED",
+    "ERR_JWT_CLAIM_VALIDATION_FAILED",
+    "ERR_JWT_INVALID",
+    "ERR_JWS_INVALID",
+    "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+    "ERR_JOSE_ALG_NOT_ALLOWED",
+    "ERR_JOSE_NOT_SUPPORTED",
+    "ERR_JWKS_NO_MATCHING_KEY",
+    "ERR_JWKS_MULTIPLE_MATCHING_KEYS",
+  ]);
+  let tokenPayload;
+  try {
+    ({ payload: tokenPayload } = await jwtVerify(token, jwks, {
+      algorithms: ["RS256", "ES256"],
+      issuer: opts.expectedIssuer,
+      audience: opts.expectedAudience,
+      typ: "at+jwt",
+      requiredClaims: ["sub", "exp"],
+    }));
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (typeof code === "string" && INVALID_TOKEN_JOSE_CODES.has(code)) {
+      throw new DpopAuthError("invalid_token", "The access token is invalid or expired");
+    }
+    throw error; // Let JWKS HTTP 503 / timeout / network outages surface as 503
+  }
 
   const cnf = tokenPayload.cnf as { jkt?: string } | undefined;
-  if (thumbprint !== cnf?.jkt) {
-    throw new Error("DPoP thumbprint does not match token");
+  if (!cnf?.jkt) {
+    throw new DpopAuthError("invalid_token", "Access token is not DPoP-bound (missing cnf.jkt)");
   }
 
-  return tokenPayload;
+  // Full proof validation, including ath, thumbprint match against cnf.jkt, and atomic jti
+  await validateDPopProof({
+    dpopHeader: opts.dpopHeader,
+    method: opts.method,
+    trustedUri: opts.trustedUri,
+    accessToken: token,
+    expectedThumbprint: cnf.jkt,
+    expectedNonce: opts.expectedNonce,
+    redis: opts.redis,
+  });
+
+  return { token, payload: tokenPayload };
 }
 ```
 
@@ -231,28 +343,66 @@ For read-only operations on public data, the overhead may not be justified.
 
 ## MCP and DPoP
 
-DPoP is not part of the ratified MCP specification. The current `2026-07-28` revision's authorization and security-considerations pages make no mention of it. A DPoP profile for MCP exists only as an open, unmerged proposal ([SEP-1932](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/1932)) - do not describe DPoP as an MCP requirement or recommendation until that lands.
+DPoP is an OAuth-layer mechanism (RFC 9449), not part of the ratified MCP `2026-07-28` core specification. An experimental MCP DPoP extension profile merged in [`ext-auth` PR #38](https://github.com/modelcontextprotocol/ext-auth/pull/38) on 2026-12-01 (alongside [SEP-1932](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/1932)) — verify target client and SDK support before requiring it on a public MCP endpoint.
 
-None of this stops an MCP server from adopting DPoP on its own: DPoP is an OAuth-layer mechanism, and an MCP server is still an OAuth resource server underneath. A server that wants sender-constrained tokens for sensitive operations can require DPoP proofs independent of anything MCP-specific:
+Because a remote Streamable HTTP MCP server is still an HTTP resource server underneath, enforce DPoP at the **HTTP boundary before dispatching to the MCP handler** — never inside a JSON-RPC request handler (JSON-RPC payloads do not carry HTTP method, URI, or `Authorization`/`DPoP` headers). Build the SDK `AuthInfo` shape from validated claims, and keep auth errors (`401`) separate from replay-store or MCP dispatch faults (`503`/`500`):
 
 ```typescript
-// MCP server validating DPoP
-server.setRequestHandler(
-  {
-    schema: jsonrpc.JsonRpcRequestSchema,
-  },
-  async (request) => {
-    const dpopHeader = request.headers?.["DPoP"] as string;
-    const authHeader = request.headers?.["Authorization"] as string;
+import type { AuthInfo } from "@modelcontextprotocol/server";
 
-    if (!dpopHeader) {
-      throw new Error("DPoP proof required");
+const SERVER_URL = new URL("https://mcp.example.com/mcp");
+
+export async function POST(req: Request): Promise<Response> {
+  const authHeader = req.headers.get("authorization");
+  const dpopHeader = req.headers.get("dpop");
+
+  if (!authHeader || !dpopHeader) {
+    return new Response(null, {
+      status: 401,
+      headers: { "WWW-Authenticate": 'DPoP algs="ES256 EdDSA"' },
+    });
+  }
+
+  let authInfo: AuthInfo;
+  try {
+    const { token, payload } = await validateTokenAndDPoP({
+      authorization: authHeader,
+      dpopHeader,
+      method: req.method,
+      trustedUri: SERVER_URL.href, // configured canonical URI
+      expectedIssuer: "https://auth.example.com/",
+      expectedAudience: SERVER_URL.href,
+      expectedNonce: currentExpectedNonce(),
+      redis,
+    });
+    const clientId = payload.client_id ?? payload.azp;
+    if (typeof clientId !== "string") {
+      throw new DpopAuthError("invalid_token", "Access token names no client");
     }
+    authInfo = {
+      token,
+      clientId,
+      expiresAt: payload.exp,
+      resource: SERVER_URL,
+      scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
+    };
+  } catch (error) {
+    if (error instanceof DpopAuthError) {
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "WWW-Authenticate": `DPoP error="${error.code}"`,
+          ...(error.code === "use_dpop_nonce" ? { "DPoP-Nonce": issueFreshNonce() } : {}),
+        },
+      });
+    }
+    // Replay-store or infrastructure failure: fail closed with 503, not 401
+    return new Response(null, { status: 503 });
+  }
 
-    await validateTokenAndDPoP(authHeader, dpopHeader, request.method, request.uri);
-    // ... proceed with request
-  },
-);
+  // Dispatch outside the auth catch block so MCP handler errors surface properly
+  return await mcpHandler.fetch(req, { authInfo });
+}
 ```
 
 See [Protected Resource Metadata](/docs/authentication/protected-resource-metadata) for advertising DPoP requirements.

@@ -1,7 +1,7 @@
 ---
 title: API Keys
 description: When to use them, scoping, rotation, and the places they must never appear
-lastVerified: 2026-10-29
+lastVerified: 2026-12-05
 ---
 
 ## Summary
@@ -177,21 +177,7 @@ async function callWithRetry(
 
 ## Test-Mode Keys and Sandbox Environments
 
-An agent building an integration needs to be able to try it without risking production data or a real charge. Give it a separate credential space, not a "be careful" note in the docs:
-
-- **Separate test-mode keys.** Prefix so the scheme is obvious at a glance and both humans and agents can grep for it: `sk_live_...` for production, `sk_test_...` for test mode. A leaked test key can't touch production data.
-- **A sandbox environment**, not just a test key against production infrastructure. Point test keys at a separate base URL or a clearly-flagged sandbox tenant so a bug in agent-generated code can't reach real customer records.
-- **Seeded data.** A sandbox with no data forces the agent to create its own fixtures before it can test a read path. Seed the sandbox with representative records (a handful of customers, orders, invoices in different states) so an agent's first call succeeds without a setup ritual.
-- **Same schema, same errors.** The sandbox must return the same response shapes and error codes as production. A sandbox that silently diverges teaches an agent the wrong contract.
-
-```typescript
-const apiKey = process.env.API_KEY; // sk_test_... in sandbox, sk_live_... in production
-const baseUrl = apiKey.startsWith("sk_test_")
-  ? "https://sandbox.api.example.com"
-  : "https://api.example.com";
-```
-
-This is what lets an agent go from discovery to a working integration with no human in the loop - sign up, get a test key, build against seeded sandbox data, then swap to a live key. See [OpenAPI for Agents](/docs/api-surface/openapi-for-agents#publishing-sdks-and-removing-onboarding-friction) for the rest of that onboarding path.
+Give agents separate, visually distinct test-mode keys (`sk_test_...` vs `sk_live_...`) routed to an isolated sandbox environment that cannot reach live counterparties, payments, or customer data — with seeded fixtures and identical schemas and error codes. See [Test Modes and Sandboxes](/docs/api-surface/test-modes-and-sandboxes) for the full contract covering sandbox isolation, HTTP dry-run validation, and embedded OAuth app installs.
 
 ## Where Keys Must Never Appear
 

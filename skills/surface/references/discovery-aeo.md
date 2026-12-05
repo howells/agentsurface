@@ -231,11 +231,12 @@ context-files.md.
    passes.
 4. **llms.txt (optional, developer docs only).** Ship only when the site has
    substantial developer or API documentation that coding agents index on
-   demand. Serve it at `/llms.txt` (`public/llms.txt` or `app/llms.txt/route.ts`
-   in Next.js), with a `>` summary, H2 sections, one-sentence link descriptions,
-   and lower-priority links under `## Optional` (house budget: 2,000–3,500
-   tokens, cap 5,000). Done when every link returns the described content
-   without a redirect and the file is inside the budget.
+   demand. Follow v2.1: serve at `/llms.txt` (`public/llms.txt` or
+   `app/llms.txt/route.ts` in Next.js) with an H1, `>` summary, optional
+   `Base URL:` for relative links, ordinary descriptive H2 sections (v2.1
+   dropped special `## Optional` handling), and one-sentence link descriptions
+   (house budget: 2,000–3,500 tokens, cap 5,000). Done when every link returns
+   the described content without a redirect and the file is inside the budget.
 
 ## Templates
 

@@ -49,8 +49,9 @@ no agent runtime code:
   metadata, MCP Server Card, Agent Skills index, API Catalog.
 - `robots.txt` and sitemap updates so intended retrieval bots are allowed and
   find the sitemap.
-- Optional `public/llms.txt` only when the project has substantial public
-  developer/API docs (never required for a top Discovery score).
+- Optional `public/llms.txt` only when explicitly requested or when the project
+  has substantial public developer/API docs (never required for a top Discovery
+  score).
 
 ## api
 

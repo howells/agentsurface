@@ -28,9 +28,10 @@ Dimension 3: whether the product exposes an MCP server, and how well.
 - **3**: Level 2 plus, for a protected HTTP server, RFC 9728 metadata and full
   token validation; cursor pagination on lists; progress on long operations;
   stdio and Streamable HTTP where both make sense; `InMemoryTransport` tests;
-  about 20 tools or fewer per server; prompts or negotiated Tasks for
-  workflows; consent gates on high-risk tools; no roots, sampling or logging in
-  new designs.
+  about 20 tools or fewer per server (or dynamic `search → inspect versioned
+schema → invoke` discovery); prompts or negotiated Tasks for workflows;
+  consent gates on high-risk tools; no deprecated roots, sampling, or logging
+  in new designs.
 
 Caps: at most 2 when a protected HTTP server has no authorisation negative
 tests; at most 1 when any request can read another tenant's data. SDK defaults
@@ -52,7 +53,11 @@ project that only consumes MCP servers or a tiny internal script.
   client against a deployed URL
 - `Origin` and `Host` validation in front of the HTTP handler
 - Extensions declared before use; MCP Apps with `_meta.ui.csp` and a structured
-  fallback; a Server Card that lists no tools
+  fallback; a Server Card (conditional on advertising the extension) that lists
+  no tools
+- Gateway readiness where deployed behind an MCP gateway: trusted ingress
+  stripping inbound identity headers, distinct read/write/destructive scopes,
+  structured `approval_required` + resume ID, and audit correlation IDs
 - Session IDs, `initialize` handling, roots, sampling or logging: migration
   findings against 2026-07-28
 
@@ -85,10 +90,14 @@ What changed, and what models still get wrong:
   client retries the original request with `inputResponses`. Every result has
   `resultType` (`"complete"` or `"input_required"`); a missing one means
   complete.
-- **Headers.** Streamable HTTP POSTs carry `Mcp-Method` and `Mcp-Name`; custom
-  headers travel via `x-mcp-header`. To probe a deployed server by hand, POST
-  `server/discover` then `tools/list` with `MCP-Protocol-Version: 2026-07-28`
-  and `clientCapabilities` in the request's `_meta`; without both the server
+- **Headers.** Streamable HTTP JSON-RPC requests require `MCP-Protocol-Version`
+  and `Mcp-Method` on every request, and `Mcp-Name` on `tools/call`,
+  `resources/read`, and `prompts/get` (notification headers are left to the
+  applicable extension). Tool schema properties marked `x-mcp-header` mirror
+  into `Mcp-Param-*` headers, and servers reject missing or mismatched headers
+  with HTTP 400. To probe a deployed server by hand, POST `server/discover`
+  then `tools/list` with `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method`, and
+  `clientCapabilities` in the request's `_meta`; without them the server
   rejects the request before reaching the method.
 - **Caching.** List and read results carry `ttlMs` and `cacheScope`. Keep
   `tools/list` order deterministic so prompt caches hit.

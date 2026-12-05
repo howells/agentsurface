@@ -1,7 +1,7 @@
 ---
 title: Vector Databases
-description: Pinecone, Qdrant, Weaviate, pgvector, and when to pick each - condensed current practice
-lastVerified: 2026-10-29
+description: Pinecone, Qdrant, Weaviate, pgvector, Turbopuffer, and when to pick each - condensed current practice
+lastVerified: 2026-12-05
 ---
 
 Vector databases store and search high-dimensional embeddings via approximate nearest-neighbor algorithms (HNSW, DiskANN, and similar). Choose by operations burden, filtering needs, scale, and whether you already operate Postgres.
@@ -43,7 +43,7 @@ CREATE INDEX fts_idx ON documents USING GIN (to_tsvector('english', text));
 
 ## Turbopuffer
 
-An object-storage-backed engine best treated as a first-stage retrieval layer: narrow a large namespace to a small candidate set, then rank, rerank, and assemble context in application code. Strong fit for corpora that may grow into the billions of documents, or where not every tenant needs to stay hot. Weak fit when you need joins, transactions, or consistently low latency without cache planning.
+An object-storage-backed hybrid search engine combining BM25 full-text search, vector ANN, and integrated attribute indexes in a single server-side multi-query (with Reciprocal Rank Fusion). Compute nodes stay stateless over object storage with tiered memory and NVMe SSD caching — fitting high-scale multi-tenant corpora and high intra-task agent concurrency where one reasoning turn fans out many parallel sub-queries — and copy-on-write namespace branching supports isolated agent sandboxes or checkpoints. Best treated as a first-stage retrieval layer before reranking and context assembly; weak fit when you need relational joins, ACID transactions, or sub-millisecond uncached cold queries without cache planning.
 
 ## Migration checklist
 
