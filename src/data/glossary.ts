@@ -250,6 +250,23 @@ export const glossaryTerms: GlossaryTerm[] = [
     href: "/docs/protocols/webmcp",
   },
   {
+    id: "runtime-ui-bridge",
+    acronym: "UI Bridge",
+    name: "Runtime UI Agent Bridge",
+    category: "Agent infrastructure",
+    definition:
+      "A component-level runtime interface that lets agents inspect live UI state and invoke control APIs directly.",
+    detail:
+      "Instead of scraping the accessibility tree and simulating clicks, a runtime UI bridge exposes mounted controls through a small fixed surface such as snapshot, query, and act, with permission gates (allow) and reversible staging (stageChanges). It complements backend APIs and remote MCP for stateful browser workbenches and can publish its tools over WebMCP or an in-app model.",
+    aliases: [
+      "Runtime UI Agent Bridge",
+      "runtime UI agent bridge",
+      "runtime UI bridge",
+      "UI agent bridge",
+    ],
+    href: "/docs/agentic-ui/runtime-ui-bridge",
+  },
+  {
     id: "mcp-apps",
     acronym: "MCP Apps",
     name: "Interactive Views in MCP Clients",

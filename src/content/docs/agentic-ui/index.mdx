@@ -1,7 +1,7 @@
 ---
 title: Agentic UI
-description: Interface patterns for chat, copilots, generative UI, tool progress, approvals, and resumable agent work.
-lastVerified: 2026-10-29
+description: Interface patterns for chat, copilots, generative UI, runtime UI agent bridges, tool progress, approvals, and resumable agent work.
+lastVerified: 2026-12-08
 ---
 
 ## Summary
@@ -17,10 +17,11 @@ Agentic UI is the product surface around agent work. A good agentic interface sh
 
 ## Section Pages
 
-This page is the overview: the UI shapes, the event model, tool rendering, and streaming. Three topics have their own pages:
+This page is the overview: the UI shapes, the event model, tool rendering, and streaming. Four topics have their own pages:
 
 - [Session Control](/docs/agentic-ui/session-control) - the controller layer between the UI and the agent loop: modes, subagent surfacing, tool approvals, thread state, and mid-run steering.
 - [MCP Apps](/docs/agentic-ui/mcp-apps) - interactive UI delivered through MCP tool results, so a server can ship a rich interface to any supporting client.
+- [Runtime UI Agent Bridge](/docs/agentic-ui/runtime-ui-bridge) - component-level runtime bridges (`snapshot`, `query`, `act`, `stageChanges`, and `allow` permissions) for stateful browser workbenches over WebMCP or an in-app model.
 - [Browser Agent Accessibility](/docs/agentic-ui/browser-agent-accessibility) - landmarks, native controls, computed names, form labels, and untrusted instructions in accessibility content.
 
 ## UI Shapes
@@ -135,6 +136,7 @@ Before shipping an agentic UI, verify:
 
 - [Session Control](/docs/agentic-ui/session-control)
 - [MCP Apps](/docs/agentic-ui/mcp-apps)
+- [Runtime UI Agent Bridge](/docs/agentic-ui/runtime-ui-bridge)
 - [Browser Agent Accessibility](/docs/agentic-ui/browser-agent-accessibility)
 - [Human Approval](/docs/tool-design/human-approval)
 - [Tool Design](/docs/tool-design)

@@ -80,7 +80,9 @@ Email [daniel@danielhowells.com](mailto:daniel@danielhowells.com).`,
 
 Line fields, after Bridget Riley. One curve, repeated. Change how it grows across the field, how it travels from line to line, and how it tightens along its length. The result is the artwork on the glossary cards, and you can download any variation as SVG.
 
-The [interactive studio](https://agentsurface.dev/patterns) lets a human adjust progression, drift and ribbon, preview the line field and download the resulting SVG. This text describes the tool; it cannot reproduce the interactive controls. The artwork is decorative and does not encode documentation facts.
+The [interactive studio](https://agentsurface.dev/patterns) is also the live reference demo for a [Runtime UI Agent Bridge](https://agentsurface.dev/docs/agentic-ui/runtime-ui-bridge). Its presets, Kind selector, Direction segmented control, 14 parameter sliders, and canvas actions are built on ui-sdk primitives wired to \`createAgent()\`, \`stageChanges()\`, and WebMCP \`registerTools()\`. In a WebMCP-enabled browser, the page registers \`snapshot\`, \`query\`, and \`act\` alongside the site-wide \`search_docs\` and \`get_page\` tools; in any browser, visitors can stage and revert live multi-parameter changes directly on the mounted controls and inspect the bridge snapshot.
+
+This text describes the studio; it cannot reproduce the interactive controls. The artwork is decorative and does not encode documentation facts.
 
 See the [glossary](https://agentsurface.dev/glossary) for the terms illustrated by these patterns.`,
 };

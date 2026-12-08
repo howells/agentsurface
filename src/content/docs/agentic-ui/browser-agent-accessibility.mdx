@@ -1,7 +1,7 @@
 ---
 title: Browser Agent Accessibility
 description: Verify semantics, names, forms, and untrusted content in the browser accessibility tree
-lastVerified: 2026-11-25
+lastVerified: 2026-12-08
 ---
 
 Browser agents often locate controls through roles and accessible names. Build an interface that supports people using assistive technology and verify that the same task is legible to browser automation. An automated accessibility or readiness score is not proof of WCAG conformance or task success.
@@ -67,4 +67,4 @@ Choose representative pages containing the controls users need for the task, inc
 
 ## Component State Instead of the Tree
 
-Reading the accessibility tree and clicking is the fallback when a page offers nothing better. A UI built from components that expose their own state and actions lets an agent skip it. [ui-sdk](https://ui-sdk.dev/docs/agents) does this through a bridge an app can hand to its own agent or register as [WebMCP](/docs/protocols/webmcp#component-libraries-that-register-tools) tools. On one project-settings task, its maintainers report 2 tool calls and about 22k tokens through the bridge, against 17-19 calls and 248k-330k tokens for an agent driving Base UI, Ark UI, Reka UI or Bits UI through browser tools: medians of three runs with Sonnet in Claude Code, and the [benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent) is in the repo to rerun. The same ui-sdk screen driven through browser tools cost about as much as the other libraries, so the saving comes from the tools, not the components. It does not replace the accessibility work above: people using assistive technology, and agents without the bridge, still read the tree.
+Reading the accessibility tree and clicking is the fallback when a page offers nothing better. A UI built from components that expose their own state and actions lets an agent skip it. [ui-sdk](https://ui-sdk.dev/docs/agents) does this through a [Runtime UI Agent Bridge](/docs/agentic-ui/runtime-ui-bridge) an app can hand to its own agent or register as [WebMCP](/docs/protocols/webmcp#component-libraries-that-register-tools) tools (see the live reference demo in the [Pattern Studio](/patterns)). On one project-settings task, its maintainers report 2 tool calls and about 22k tokens through the bridge, against 17-19 calls and 248k-330k tokens for an agent driving Base UI, Ark UI, Reka UI or Bits UI through browser tools: medians of three runs with Sonnet in Claude Code, and the [benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent) is in the repo to rerun. The same ui-sdk screen driven through browser tools cost about as much as the other libraries, so the saving comes from the tools, not the components. It does not replace the accessibility work above: people using assistive technology, and agents without the bridge, still read the tree.

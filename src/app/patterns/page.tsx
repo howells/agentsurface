@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageIntro } from "@/components/PageIntro";
 import { PatternStudio } from "@/components/PatternStudio";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -8,7 +9,7 @@ import { RILEY_DEFAULTS, decodeRiley } from "@/lib/riley";
 export const metadata: Metadata = {
   alternates: { canonical: "/patterns", types: { "text/markdown": "/patterns.md" } },
   description:
-    "Draw the line fields used across Agent Surface: one repeated curve, shaped by progression, drift and ribbon. Download the result as SVG.",
+    "Interactive Bridget Riley line-field studio and live Runtime UI Agent Bridge reference demo built with ui-sdk, WebMCP, and stageChanges.",
   title: "Pattern studio",
 };
 
@@ -35,8 +36,15 @@ export default async function PatternsPage({
           title="Line fields, after Bridget Riley."
         >
           One curve, repeated. Change how it grows across the field, how it travels from line to
-          line, and how it tightens along its length. The result is the artwork on the glossary
-          cards, and you can download any variation as SVG.
+          line, and how it tightens along its length. Every control is also wired to a live{" "}
+          <Link
+            href="/docs/agentic-ui/runtime-ui-bridge"
+            className="text-fd-foreground underline underline-offset-4 focus-ring"
+          >
+            Runtime UI Agent Bridge
+          </Link>{" "}
+          so visiting agents (over WebMCP) and visitors can stage and revert changes on the real
+          controls.
         </PageIntro>
         <section className="page-column pb-20">
           <PatternStudio initial={initial} />

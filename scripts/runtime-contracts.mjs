@@ -228,6 +228,23 @@ try {
       await get("/api/docs/search?query=agent%20surface&section=root")
     ).json();
     assert.equal(new URL(rootSection.results[0].url).pathname, "/docs");
+    const bridgeSearch = await rpc("tools/call", "search", {
+      query: "stageChanges",
+      limit: 5,
+      section: "agentic-ui",
+    });
+    assert.ok(
+      bridgeSearch.structuredContent.results.some(
+        (page) => page.url === "https://agentsurface.dev/docs/agentic-ui/runtime-ui-bridge",
+      ),
+      JSON.stringify(bridgeSearch.structuredContent),
+    );
+    const bridgePage = await rpc("tools/call", "get_page", {
+      url: "/docs/agentic-ui/runtime-ui-bridge",
+    });
+    assert.equal(bridgePage.isError, undefined);
+    assert.ok(bridgePage.structuredContent.markdown.includes("createAgent"));
+    assert.ok(bridgePage.structuredContent.markdown.includes("stageChanges"));
   });
   await test("in-memory MCP executes real retrieval, an error and recovery", async () => {
     const live = await (await get("/api/docs/search?query=content%20negotiation&limit=2")).json();
@@ -368,6 +385,10 @@ try {
       assert.equal(twin.status, 200);
       assert.match(twin.headers.get("link"), /rel="describedby"/);
       assert.equal(await twin.text(), body);
+      if (path === "/patterns") {
+        assert.match(body, /Runtime UI Agent Bridge/);
+        assert.match(body, /stageChanges/);
+      }
       assert.ok(body.length > 200);
     }
     for (const path of ["/contract-missing.md", "/.md"]) {

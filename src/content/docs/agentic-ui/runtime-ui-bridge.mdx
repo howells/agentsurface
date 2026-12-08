@@ -1,0 +1,221 @@
+---
+title: Runtime UI Agent Bridge
+description: Component-level runtime bridges (snapshot, query, act, stageChanges, and allow permissions) for stateful browser workbenches, over WebMCP or an in-app model.
+lastVerified: 2026-12-08
+---
+
+## Summary
+
+A **Runtime UI Agent Bridge** lets an AI agent inspect live component state and invoke component actions directly inside a running browser app, instead of scraping the DOM or accessibility tree and simulating clicks and keystrokes. Rather than registering one custom tool for every slider, toggle, or button on a complex screen, the component library exposes a small, fixed runtime contract — typically `snapshot`, `query`, and `act` — backed by permission gates (`allow`) and reversible staging (`stageChanges`).
+
+[ui-sdk](https://ui-sdk.dev/docs/agents) from Vercel Labs (Apache-2.0, `@ui-sdk/react` / `@ui-sdk/core` `0.1.0-beta.24`) is the reference implementation of this surface. Its components register their state, accessible labels, and allowed actions in a browser bridge created with `createAgent()`. That same bridge can be exposed to a browser's built-in agent through [WebMCP](/docs/protocols/webmcp) (`registerTools`) or driven by your own server-hosted model through `agentTools`. You can inspect a live reference implementation — with 14 live parameter sliders, presets, selectors, WebMCP registration, and interactive `stageChanges` preview/revert — in the [Pattern Studio](/patterns).
+
+- **Fixed tool surface:** three generic tools (`snapshot`, `query`, `act`) stay well under Chrome Lighthouse's 40-tool WebMCP warning regardless of how many controls a workbench renders.
+- **Direct component APIs:** steps run through each component's real API and change callbacks (`source: "agent"`), enforcing bounds, validation, and cancellation without brittle pointer or keyboard simulation.
+- **Reversible staging:** `stageChanges` applies proposed edits to the real controls and returns a single `revert()` handle, so people can preview live changes before keeping or discarding them.
+- **Progressive enhancement:** works alongside REST, OpenAPI, remote MCP, and `llms.txt`; degrades cleanly to accessible native controls when WebMCP is unavailable.
+
+## When It Belongs Alongside Backend Surfaces
+
+A Runtime UI Agent Bridge is **not** a replacement for an HTTP API, an OpenAPI specification, a remote MCP server, or Markdown/`llms.txt` documentation. It solves a different problem: operating live, unsaved, view-local state in an interactive browser workbench where the person and the agent share one screen.
+
+| Dimension                   | Runtime UI Agent Bridge                                                                    | REST / OpenAPI / Remote MCP / CLI                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| **Execution context**       | Active browser tab with mounted UI state                                                   | Headless, scheduled, CI, or cross-client without a browser                             |
+| **State ownership**         | Unsaved client drafts, active selections, sliders, open tabs/dialogs, visual previews      | Authoritative persisted records, billing, provisioning, cross-tenant queries           |
+| **User collaboration**      | Live co-editing on the same controls, staging previews (`stageChanges`), source-aware undo | Asynchronous requests, webhook notifications, server-side approval queues              |
+| **Auth and trust boundary** | Active browser session plus client `allow`, `data-agent-*` marks, and change callbacks     | OAuth 2.1, scoped tokens, server-side RBAC, idempotency keys, durable audit logs       |
+| **Tool scaling**            | 3 fixed bridge tools cover dozens of controls                                              | Curated operation-level tools (about 20 or fewer per MCP server, or dynamic discovery) |
+
+**Add a Runtime UI Agent Bridge alongside server surfaces when:**
+
+- **Live unsaved client state is the work.** Design editors, parameter studios, filter builders, query workbenches, and multi-step unsaved forms hold rich state in memory that has no server endpoint until the user explicitly exports or saves.
+- **Active visual context defines intent.** "Tighten the spacing on this wave" or "enable weekly digests on the open settings panel" depends on what is currently mounted and selected on screen.
+- **Preview-before-commit needs the real UI.** Staging proposed values directly onto live controls lets the user inspect the real rendered outcome and accept or revert in one click.
+
+**Use a backend API, remote MCP server, or CLI strictly instead when:**
+
+- The workflow must run headlessly, on a schedule, or from a coding agent or automation pipeline that never opens a browser.
+- The operation mutates authoritative server state (orders, invoices, permissions, infrastructure) where durable server-side validation, idempotency, and audit trails are mandatory.
+- The data is read-only documentation or catalog content — serve [Markdown content negotiation](/docs/discovery/content-negotiation), [OpenAPI](/docs/api-surface/openapi-for-agents), and [remote MCP](/docs/mcp-servers) rather than forcing an agent to boot a browser.
+
+Agent Surface itself layers both: public docs are served headlessly through `/llms.txt`, `.md` twins, `/openapi.json`, and `POST /mcp`, while `/patterns` adds a Runtime UI Agent Bridge over the live Bridget Riley line-field studio alongside page-scoped WebMCP docs tools.
+
+## The Three-Tool Surface
+
+A UI SDK bridge exposes three methods that double as its tool definitions (`agentTools`):
+
+| Tool       | Purpose                                                                                                   | WebMCP Annotations                                      | Key Behavior                                                                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot` | Synchronous inventory of mounted controls, labels, current values, bounds, choices, and available actions | `readOnlyHint: true`, `untrustedContentHint: true`      | Caps at 100 visible components (`more` marker for overflow), lists closed tabs/sections (`closed` marker), remembers up to 50 `offPage` controls  |
+| `query`    | Targeted lookup by `text`, `within`, `kind`, `from` (50-item pagination), or `closed: true`               | `untrustedContentHint: true` (not read-only)            | Without `closed`, never opens UI; with `closed: true`, opens closed tabs/sections to inspect them (gating each through `allow`) and restores them |
+| `act`      | Execute an ordered sequence of `{ ref, action, args }` steps through real component APIs                  | `consequentialHint: true`, `untrustedContentHint: true` | Stops on the first failed step (no implicit rollback); supports `expect` assertions before committing a final save or submit step                 |
+
+```ts
+import { createAgent } from "@ui-sdk/react/agent";
+
+const agent = createAgent({
+  allow: (step) => !step.confirm,
+});
+
+// Read mounted controls, their labels, bounds, and actions
+const controls = agent.snapshot();
+
+// Apply several changes and assert state before continuing
+const result = await agent.act({
+  steps: [
+    { ref: "Kind", action: "setValue", args: ["ripple"] },
+    { ref: "Field > Lines", action: "setValue", args: [46] },
+    { ref: "Field > Lines", action: "expect", args: [46] },
+  ],
+});
+```
+
+Steps can address a component by its stable `ref` (`"c1"`), by its accessible `label` (`"Drift per line"`), by row text, or by scoped section path (`"Position > Across"`). Numeric sliders validate bounds (`min`, `max`, `step`), closed lists validate against their real choices, and failures return actionable error messages listing what is actually on screen (or behind closed tabs) so the agent can recover in one turn.
+
+Custom components built with `definePrimitive` join the same bridge by declaring an `agent` key (`actions`, `closed`, `items`, `reveals`, `shown`, `secret`) and routing state changes through `createChange` so callbacks receive `source: "agent"`.
+
+### Measured Token and Latency Impact
+
+In the UI SDK [agent benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent) (a multi-field project settings task run with Sonnet in Claude Code across React, Vue, and Svelte, medians of three runs):
+
+- Driving Base UI, Ark UI, Reka UI, or Bits UI with browser accessibility-tree tools took **17–19 tool calls**, **248k–330k tokens**, and **53–58 seconds**.
+- Driving the same UI SDK screen through the Runtime UI Agent Bridge took **2 tool calls**, **~22k tokens**, and **13 seconds**.
+- Driving the same UI SDK screen through browser tools cost about as much as the other libraries — confirming the saving comes from the structured component bridge, not the underlying framework.
+
+## Staging, Previewing, and Source-Aware Undo
+
+For creative workbenches, configurators, and complex forms, applying edits immediately without an obvious undo path erodes trust. UI SDK pairs the bridge with experimental history and staging helpers (`@ui-sdk/react/history` or `@ui-sdk/core/history`):
+
+- **`stageChanges(agent, changes)`** applies proposed `{ ref, key?, value }` updates directly to the real mounted controls through the bridge and its permission policy. It skips missing or refused controls rather than failing silently, records every control that actually changed in `staged.applied` (`{ ref, key, before, value }`), and returns `staged.revert()` to put the captured values back once in reverse order.
+- **`createHistory(agent, { within, keys })`** records settled value changes from humans, agents, and programmatic code alike. `history.seek(position)` steps backward or forward, and `history.undoSource("agent")` reverts only the agent's changes while keeping edits the person made afterward.
+- **`agent.subscribe(listener)`** streams settled changes (with `source`, `previous`, and `value`) so an in-app agent can see what the person edited between turns (`change.source !== "agent"`).
+
+```ts
+import { stageChanges } from "@ui-sdk/react/history";
+
+const staged = await stageChanges(agent, [
+  { ref: "Kind", value: "wave" },
+  { ref: "Height", value: 42 },
+  { ref: "Swell on each crest", value: 0.72 },
+]);
+
+// Show staged.applied ({ ref, key, before, value }) in a preview bar.
+// Keep changes by discarding the handle, or roll back on rejection:
+await staged.revert();
+```
+
+**Design caveats to handle explicitly:**
+
+- **Real controls, not a shadow copy:** `stageChanges` updates the mounted components themselves. If a control triggers autosave on `onValueChange` or `onValueCommit`, check `details.source === "agent"` or defer persistence until the user confirms — otherwise previewing a suggestion will persist it prematurely.
+- **Revert overwrites post-preview edits:** `staged.revert()` restores every captured `before` value even if the user tweaked one of those controls during the preview. Keep the preview bar visible and clear the staged handle if you treat manual edits as accepting the draft.
+- **Redacted secrets cannot be restored:** filled password, payment-card, OTP, or `data-agent-secret` fields report `"[redacted]"` for `before`, so `revert()` leaves them untouched and returns them in the unrestored array.
+
+## Permissions and Trust Boundaries
+
+Never rely on tool annotations alone to enforce safety. A Runtime UI Agent Bridge provides four complementary client-side enforcement layers:
+
+1. **Two-layer `allow` callbacks:** `createAgent({ allow, timeout })` governs every step on the bridge (supporting synchronous booleans or `Promise<boolean>` confirmation dialogs with `AbortSignal`). When publishing to WebMCP, `registerTools(agent, { allow })` **requires** a second `allow` callback dedicated to the browser's external agent, running after the bridge's own policy.
+2. **Declarative confirmation (`data-agent-confirm`):** attach `data-agent-confirm="Resets all parameters to defaults"` to any button, tab, section, or dialog. `snapshot()` surfaces the `confirm` string so the agent knows in advance; without an `allow` handler the step fails with `"Needs a person"`, and with `allow` it arrives in `step.confirm`. **Always check `step.confirm` inside every `allow` callback** — returning `true` unconditionally answers yes on the person's behalf.
+3. **Visibility and redaction marks:** wrap private regions (such as recovery codes or debug inspectors) in `data-agent-hidden` to exclude them completely from `snapshot()`, `query()`, and `act()`. Mark sensitive inputs with `data-agent-secret` so filled values read `"[redacted]"` everywhere (password, card, and OTP inputs are redacted automatically).
+4. **Change-callback cancellation:** every component's `onValueChange` receives `details.source` (`"agent"`, `"mouse"`, `"keyboard"`, `"programmatic"`) and `details.cancel()`. Rejecting an agent-requested value in the callback fails that step immediately and stops subsequent steps.
+
+All three bridge tools carry `untrustedContentHint: true` because component labels, descriptions, and user-entered values come from page content that could carry injected text. Treat the bridge as a UI and client-state boundary; enforce account authorization, quotas, and invariants on the server whenever a UI action triggers a backend write.
+
+## Delivery Modes: WebMCP vs In-App Bridge
+
+The same `createAgent()` instance supports both delivery models without duplicating schemas or permission logic:
+
+### 1. Browser Agent via WebMCP
+
+Register the bridge on `document.modelContext` alongside any page-specific tools (such as documentation search):
+
+```ts
+import { createAgent, registerTools } from "@ui-sdk/react/agent";
+
+const agent = createAgent({ allow: (step) => !step.confirm });
+
+// Registers snapshot, query, and act when document.modelContext.registerTool exists.
+// Safely no-ops in browsers without WebMCP support.
+const unregister = registerTools(agent, {
+  allow: (step) => !step.confirm,
+});
+```
+
+### 2. In-App Server-Hosted Model
+
+Keep model credentials, prompts, and backend tools on the server while executing `snapshot`, `query`, and `act` in the browser:
+
+```ts
+import { convertToModelMessages, jsonSchema, streamText, tool } from "ai";
+import { agentTools } from "@ui-sdk/core/agent";
+
+const tools = Object.fromEntries(
+  agentTools.map(({ name, description, inputSchema }) => [
+    name,
+    tool({ description, inputSchema: jsonSchema(inputSchema) }),
+  ]),
+);
+
+export async function POST(request: Request) {
+  const { messages } = await request.json();
+  const result = streamText({
+    model: "anthropic/claude-sonnet-5-5",
+    messages: await convertToModelMessages(messages),
+    tools,
+  });
+  return result.toUIMessageStreamResponse();
+}
+```
+
+Import `agentTools` from `@ui-sdk/core/agent` on the server (the framework entries are client modules). On the client, forward each streamed tool call to `agent[toolName](input, { signal })` and return the plain JSON output so the turn continues. Always wire an `AbortController` to a user-visible **Stop** control so cancelling a turn also aborts any pending `allow` confirmation prompt.
+
+## Live Reference Demo
+
+Open the [Pattern Studio](/patterns) to see a complete Runtime UI Agent Bridge running in production on this site:
+
+- Every studio control — the Preset radio group, Kind selector, Direction segmented control, 14 Bridget Riley parameter sliders, Shuffle, and confirmed Reset/Download actions — is built with `@ui-sdk/react` primitives wired to `createAgent()`.
+- `registerTools(agent, { allow: (step) => !step.confirm })` publishes `snapshot`, `query`, and `act` via WebMCP alongside the site-wide `search_docs` and `get_page` tools in `DocumentationTools`.
+- The studio's own **Runtime UI Agent Bridge** panel is wrapped in `data-agent-hidden` so its preview buttons stay out of `agent.snapshot()`, and lets visitors in any browser stage multi-parameter presets via `stageChanges`, inspect the live `before → value` diff and `snapshot()` JSON, and either keep or revert every control cleanly.
+
+## Failure Modes
+
+- **Replacing backend APIs with a UI bridge:** forcing headless automations or coding agents to launch a browser for tasks that belong on REST or remote MCP. Keep authoritative CRUD and automation on server APIs; use the UI bridge for interactive client state.
+- **Unchecked `allow: () => true`:** silently approving controls marked `data-agent-confirm`. Always inspect `step.confirm` in both `createAgent` and `registerTools`.
+- **Autosaving staged previews:** firing server writes inside `onValueChange` while `stageChanges` is previewing proposed values. Gate persistence on explicit commit or check `details.source`.
+- **Ambiguous or missing accessible labels:** unnamed sliders or repeated labels across sections force extra disambiguation turns. Use clear labels and `<fieldset>`/`<legend>` sections so both screen readers and `snapshot()` stay unambiguous.
+- **Leaking bridge chrome into the snapshot:** forgetting `data-agent-hidden` on an in-app copilot panel or staging toolbar, causing the agent to see and click its own UI.
+- **Skipping accessibility fundamentals:** assuming the bridge replaces semantic HTML and ARIA. People using assistive technology and agents without the bridge still depend on the [browser accessibility tree](/docs/agentic-ui/browser-agent-accessibility).
+
+## Checklist
+
+Before shipping a Runtime UI Agent Bridge on a workbench screen, verify:
+
+- backend APIs or remote MCP still handle headless and authoritative operations
+- every interactive control has a clear accessible label and bounded range or choice list
+- destructive or side-effecting controls carry `data-agent-confirm`, and every `allow` callback enforces `step.confirm`
+- private regions carry `data-agent-hidden` and sensitive inputs carry `data-agent-secret`
+- `stageChanges` previews do not trigger unintended autosave or network side effects
+- `registerTools` cleans up on unmount and degrades cleanly in browsers without `document.modelContext`
+- server-side authorization still guards every backend request triggered from the UI
+
+## Primary Sources
+
+- [ui-sdk Built for Agents](https://ui-sdk.dev/docs/agents)
+- [ui-sdk Permissions](https://ui-sdk.dev/docs/agents/connect-an-agent/permissions)
+- [ui-sdk History and Undo (`createHistory` and `stageChanges`)](https://ui-sdk.dev/docs/agents/connect-an-agent/history-and-undo)
+- [ui-sdk WebMCP Integration](https://ui-sdk.dev/docs/agents/connect-an-agent/webmcp)
+- [ui-sdk Agent Benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent)
+
+## Related
+
+<TextGrid>
+
+- [Pattern Studio Demo](/patterns)
+- [WebMCP](/docs/protocols/webmcp)
+- [Browser Agent Accessibility](/docs/agentic-ui/browser-agent-accessibility)
+- [MCP Apps](/docs/agentic-ui/mcp-apps)
+- [Session Control](/docs/agentic-ui/session-control)
+- [Human Approval](/docs/tool-design/human-approval)
+
+</TextGrid>

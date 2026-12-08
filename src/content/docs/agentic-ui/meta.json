@@ -1,4 +1,10 @@
 {
   "title": "Agentic UI",
-  "pages": ["index", "session-control", "mcp-apps", "browser-agent-accessibility"]
+  "pages": [
+    "index",
+    "session-control",
+    "mcp-apps",
+    "runtime-ui-bridge",
+    "browser-agent-accessibility"
+  ]
 }
