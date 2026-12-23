@@ -121,7 +121,7 @@ Prefer an HTTP API or remote MCP server when the capability should work headless
 
 ## Component Libraries That Register Tools
 
-A component library can register WebMCP tools for every component it renders, so an app gets page tools without writing one per action. [ui-sdk](https://ui-sdk.dev/docs/agents/connect-an-agent/webmcp), from Vercel Labs (Apache-2.0, `0.1.0-beta.24` on 2026-12-08), is the first to do this. Its components keep their state and actions in a [Runtime UI Agent Bridge](/docs/agentic-ui/runtime-ui-bridge) the app creates with `createAgent()`, and `registerTools(agent, { allow })` publishes three generic tools through `document.modelContext`:
+A component library can register WebMCP tools for every component it renders, so an app gets page tools without writing one per action. [ui-sdk](https://ui-sdk.dev/docs/agents/connect-an-agent/webmcp), from Vercel Labs (Apache-2.0, `0.1.0-beta.26` on 2026-12-18), is the first to do this. Its components keep their state and actions in a [Runtime UI Agent Bridge](/docs/agentic-ui/runtime-ui-bridge) the app creates with `createAgent()`, and `registerTools(agent, { allow })` publishes three generic tools through `document.modelContext`:
 
 - `snapshot` lists the page's components with their labels, state and available actions. It carries `readOnlyHint: true`.
 - `query` reads components, and can open closed tabs and sections to read them, so it is not marked read-only.

@@ -18,6 +18,7 @@ import type { AgentComponent, ObservedChange } from "@ui-sdk/react/agent";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { stageChanges } from "@ui-sdk/react/history";
+import type { StagedChange } from "@ui-sdk/react/history";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import {
   SegmentedControl,
@@ -144,7 +145,7 @@ interface ActiveStage {
     before: unknown;
     value: unknown;
   }[];
-  revert: () => Promise<unknown>;
+  revert: () => Promise<StagedChange[]>;
 }
 
 interface LastChangeSummary {
@@ -312,13 +313,17 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
     }
     setStagingBusy(true);
     try {
-      await activeStage.revert();
+      const notRestored = await activeStage.revert();
       setActiveStage(null);
       const agent = getPatternAgent();
       if (agent) {
         setSnapshot(agent.snapshot());
       }
-      setNotice("Reverted staged changes");
+      setNotice(
+        notRestored.length === 0
+          ? "Reverted staged changes"
+          : `Couldn't restore ${notRestored.length} of ${activeStage.applied.length} staged changes`,
+      );
     } finally {
       setStagingBusy(false);
     }

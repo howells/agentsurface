@@ -23,11 +23,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Removed
 
+- smolagents, Haystack, Aider, Inngest AgentKit and Letta from the tooling catalog, because
+  few people use them
 - `.skill.yaml`, an invented manifest format no installer reads. `.claude-plugin/plugin.json`
   drops its wrong `$schema` and its `skills` path, which escaped the plugin root
 
 ### Changed
 
+- Runtime UI Agent Bridge and the Pattern Studio demo move to ui-sdk `0.1.0-beta.26`: how
+  steps report no change, which source an undo reports, and React-only benchmark figures.
+  The demo now says when a staged change can't be put back
 - The model list and every page, template and skill file that uses it move to the models
   current on 23 December 2026: Fable 5.2, Opus 5.6 and Sonnet 5.6; GPT-6.3 Astra and
   GPT-6.2 Sol; Gemini Carbon, Neon and Helium. The Voyage multimodal ID is corrected to

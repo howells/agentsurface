@@ -2,14 +2,14 @@
 title: Runtime UI Agent Bridge
 searchTitle: Runtime UI bridges for in-app AI agents
 description: Component-level runtime bridges (snapshot, query, act, stageChanges, and allow permissions) for stateful browser workbenches, over WebMCP or an in-app model.
-lastVerified: 2026-12-08
+lastVerified: 2026-12-23
 ---
 
 ## Summary
 
 A **Runtime UI Agent Bridge** lets an AI agent inspect live component state and invoke component actions directly inside a running browser app, instead of scraping the DOM or accessibility tree and simulating clicks and keystrokes. Rather than registering one custom tool for every slider, toggle, or button on a complex screen, the component library exposes a small, fixed runtime contract — typically `snapshot`, `query`, and `act` — backed by permission gates (`allow`) and reversible staging (`stageChanges`).
 
-[ui-sdk](https://ui-sdk.dev/docs/agents) from Vercel Labs (Apache-2.0, `@ui-sdk/react` / `@ui-sdk/core` `0.1.0-beta.24`) is the reference implementation of this surface. Its components register their state, accessible labels, and allowed actions in a browser bridge created with `createAgent()`. That same bridge can be exposed to a browser's built-in agent through [WebMCP](/docs/protocols/webmcp) (`registerTools`) or driven by your own server-hosted model through `agentTools`. You can inspect a live reference implementation — with 14 live parameter sliders, presets, selectors, WebMCP registration, and interactive `stageChanges` preview/revert — in the [Pattern Studio](/patterns).
+[ui-sdk](https://ui-sdk.dev/docs/agents) from Vercel Labs (Apache-2.0, `@ui-sdk/react` / `@ui-sdk/core` `0.1.0-beta.26`, 2026-12-18) is the reference implementation of this surface. Its components register their state, accessible labels, and allowed actions in a browser bridge created with `createAgent()`. That same bridge can be exposed to a browser's built-in agent through [WebMCP](/docs/protocols/webmcp) (`registerTools`) or driven by your own server-hosted model through `agentTools`. You can inspect a live reference implementation — with 14 live parameter sliders, presets, selectors, WebMCP registration, and interactive `stageChanges` preview/revert — in the [Pattern Studio](/patterns).
 
 - **Fixed tool surface:** three generic tools (`snapshot`, `query`, `act`) stay well under Chrome Lighthouse's 40-tool WebMCP warning regardless of how many controls a workbench renders.
 - **Direct component APIs:** steps run through each component's real API and change callbacks (`source: "agent"`), enforcing bounds, validation, and cancellation without brittle pointer or keyboard simulation.
@@ -74,22 +74,28 @@ const result = await agent.act({
 
 Steps can address a component by its stable `ref` (`"c1"`), by its accessible `label` (`"Drift per line"`), by row text, or by scoped section path (`"Position > Across"`). Numeric sliders validate bounds (`min`, `max`, `step`), closed lists validate against their real choices, and failures return actionable error messages listing what is actually on screen (or behind closed tabs) so the agent can recover in one turn.
 
-Custom components built with `definePrimitive` join the same bridge by declaring an `agent` key (`actions`, `closed`, `items`, `reveals`, `shown`, `secret`) and routing state changes through `createChange` so callbacks receive `source: "agent"`.
+Read the step results as well as `ok`. A `set` to the value a control already holds passes, and its result says nothing changed. An action that should have moved something and didn't fails the step: a value a callback cancelled, or a `close` on an accordion that must keep one section open. While a modal is open, a label only matches what a person could reach, so `"Delete"` means the dialog's button and not the ones on the rows behind it.
+
+Custom components built with `definePrimitive` join the same bridge by declaring an `agent` key (`actions`, `closed`, `current`, `items`, `reveals`, `shown`, `secret`) and routing state changes through `createChange` so callbacks receive `source: "agent"`.
 
 ### Measured Token and Latency Impact
 
-In the UI SDK [agent benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent) (a multi-field project settings task run with Sonnet in Claude Code across React, Vue, and Svelte, medians of three runs):
+In the UI SDK [agent benchmark](https://github.com/vercel-labs/ui/tree/main/benchmarks/agent) (one project settings task in React, run with Sonnet in Claude Code, medians of three runs, published 2026-11-24 and not rerun since):
 
-- Driving Base UI, Ark UI, Reka UI, or Bits UI with browser accessibility-tree tools took **17–19 tool calls**, **248k–330k tokens**, and **53–58 seconds**.
-- Driving the same UI SDK screen through the Runtime UI Agent Bridge took **2 tool calls**, **~22k tokens**, and **13 seconds**.
-- Driving the same UI SDK screen through browser tools cost about as much as the other libraries — confirming the saving comes from the structured component bridge, not the underlying framework.
+| Screen          | Tools   | Tool calls | Tokens    | Time   |
+| --------------- | ------- | ---------- | --------- | ------ |
+| Base UI, Ark UI | Browser | 17–19      | 291k–330k | 56–58s |
+| UI SDK          | Browser | 17         | 294k      | 59s    |
+| UI SDK          | Bridge  | 2          | 22k       | 13s    |
+
+The same UI SDK screen costs as much as the others through browser tools, so the saving comes from the bridge and not the component library. The maintainers ran it on one task, so measure your own screens before you rely on the ratio.
 
 ## Staging, Previewing, and Source-Aware Undo
 
 For creative workbenches, configurators, and complex forms, applying edits immediately without an obvious undo path erodes trust. UI SDK pairs the bridge with experimental history and staging helpers (`@ui-sdk/react/history` or `@ui-sdk/core/history`):
 
-- **`stageChanges(agent, changes)`** applies proposed `{ ref, key?, value }` updates directly to the real mounted controls through the bridge and its permission policy. It skips missing or refused controls rather than failing silently, records every control that actually changed in `staged.applied` (`{ ref, key, before, value }`), and returns `staged.revert()` to put the captured values back once in reverse order.
-- **`createHistory(agent, { within, keys })`** records settled value changes from humans, agents, and programmatic code alike. `history.seek(position)` steps backward or forward, and `history.undoSource("agent")` reverts only the agent's changes while keeping edits the person made afterward.
+- **`stageChanges(agent, changes)`** applies proposed `{ ref, key?, value }` updates directly to the real mounted controls through the bridge and its permission policy. It skips missing or refused controls and lists every step that succeeded in `staged.applied` (`{ ref, key, before, value }`). Compare that list with your proposal to see what was skipped, and drop entries where `before` equals `value` before you show a diff. `staged.revert()` puts the captured values back once, in reverse order, and resolves with any it couldn't restore.
+- **`createHistory(agent, { within, keys })`** records settled value changes from humans, agents, and programmatic code alike. `history.seek(position)` steps backward or forward, and `history.undoSource("agent")` reverts only the agent's changes while keeping edits the person made afterward. Both resolve with the changes they couldn't put back.
 - **`agent.subscribe(listener)`** streams settled changes (with `source`, `previous`, and `value`) so an in-app agent can see what the person edited between turns (`change.source !== "agent"`).
 
 ```ts
@@ -103,12 +109,23 @@ const staged = await stageChanges(agent, [
 
 // Show staged.applied ({ ref, key, before, value }) in a preview bar.
 // Keep changes by discarding the handle, or roll back on rejection:
-await staged.revert();
+const notRestored = await staged.revert();
+```
+
+An Undo button needs `withSource`. Since beta.25, `seek` and `undoSource` report the source they were called with instead of `"agent"`, and a plain call from your code reports `"programmatic"`. Pass on the press's own source so your callbacks see that a person did it:
+
+```tsx
+import { Button } from "@ui-sdk/react/button";
+import { withSource } from "@ui-sdk/react/observe";
+
+<Button onClick={(event, { source }) => withSource(source, () => history.undoSource("agent"))}>
+  Undo the agent's changes
+</Button>;
 ```
 
 **Design caveats to handle explicitly:**
 
-- **Real controls, not a shadow copy:** `stageChanges` updates the mounted components themselves. If a control triggers autosave on `onValueChange` or `onValueCommit`, check `details.source === "agent"` or defer persistence until the user confirms — otherwise previewing a suggestion will persist it prematurely.
+- **Real controls, not a shadow copy:** `stageChanges` updates the mounted components themselves. If a control triggers autosave on `onValueChange` or `onValueCommit`, check `details.source === "agent"` or defer persistence until the user confirms — otherwise previewing a suggestion will persist it prematurely. `staged.revert()` runs through the bridge, so it reports `"agent"` too. Undoing through `createHistory` doesn't, so that check won't hold back a save when someone presses Undo.
 - **Revert overwrites post-preview edits:** `staged.revert()` restores every captured `before` value even if the user tweaked one of those controls during the preview. Keep the preview bar visible and clear the staged handle if you treat manual edits as accepting the draft.
 - **Redacted secrets cannot be restored:** filled password, payment-card, OTP, or `data-agent-secret` fields report `"[redacted]"` for `before`, so `revert()` leaves them untouched and returns them in the unrestored array.
 
