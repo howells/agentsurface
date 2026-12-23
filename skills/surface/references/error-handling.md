@@ -73,7 +73,10 @@ interface Problem {
 ```
 
 Every error carries `type`, `title`, `status`, `detail`, `is_retriable`, at
-least one entry in `suggestions`, and `trace_id`. A 429 also carries
+least one entry in `suggestions`, and `trace_id`. Each suggestion must be a step
+the caller can take with the tools it has: an MCP tool error names a tool on the
+same server, not a terminal command, and a rate-limit error names the call to
+repeat. If only a person can fix it, say to stop and ask them. A 429 also carries
 `retry_after_ms`.
 
 ```json

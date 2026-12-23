@@ -60,7 +60,7 @@ Common event types:
 
 Every event should carry a stable run ID, timestamp, source, and display-safe summary. Sensitive tool inputs and raw model prompts should stay out of client-visible events unless the product explicitly exposes them.
 
-You do not have to invent this event vocabulary from scratch. AG-UI, originated at CopilotKit, is the current de facto layer for streaming agent state to a UI across vendors - adopted via SDKs in Microsoft Agent Framework, Google ADK, AWS Strands, Mastra, and others, but with no canonical pinned spec version; adopt it through a maintained SDK rather than hand-implementing the wire format. Track its status on the [Emerging Standards Watchlist](/docs/protocols/emerging-standards).
+You do not have to invent this event vocabulary from scratch. AG-UI, originated at CopilotKit, is the current de facto layer for streaming agent state to a UI across vendors - adopted via SDKs in Microsoft Agent Framework, Google ADK, AWS Strands, Mastra, and others, with a versioned 1.0 specification since September 2026; adopt it through a maintained SDK rather than hand-implementing the wire format. Track its status on the [Emerging Standards Watchlist](/docs/protocols/emerging-standards).
 
 ## Tool Rendering
 

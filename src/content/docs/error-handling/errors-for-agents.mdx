@@ -2,7 +2,7 @@
 title: Designing Errors for Agent Recovery
 searchTitle: How to design API errors for AI agents
 description: "How to write API error responses an AI agent can act on: say whether to retry, change the request or call something else, and name the exact field to fix."
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -109,6 +109,19 @@ if (error.type === "https://api.example.com/errors/invoice/not-finalized") {
   }
 }
 ```
+
+### Name a Step the Agent Can Take
+
+Agents do what the error says, even when they can't. A [September 2026 study](https://arxiv.org/abs/2609.35381) read 3,001 error messages from 150 widely used MCP servers, then tested five OpenAI models that could act only through a server's tools:
+
+| Error               | Next step in the message     | Tasks recovered |
+| ------------------- | ---------------------------- | --------------- |
+| Expired credentials | Run a terminal command       | 45%             |
+| Expired credentials | Call the server's login tool | 84%             |
+| Rate limit          | "Wait before retrying."      | 6%              |
+| Rate limit          | Repeat this named call       | 88%             |
+
+The most capable model tested lost the most from a step it couldn't carry out. So name a tool on the same surface, and on a rate limit name the call to repeat. If only a person can fix the problem, say that the agent should stop and ask them, and what to ask for. A CLI can suggest a command because its caller has a shell. An MCP server usually can't assume that.
 
 ## Validation Context
 
@@ -381,6 +394,7 @@ Ora's `agent-friendly-404` check scores this in two tiers: "A real 404/410 statu
 - [ ] Missing or removed resources return a real 404/410 status, never a 200 soft-404
 - [ ] Validation errors include per-field details with JSON Pointer paths and correction guidance
 - [ ] Tool order errors include the name and arguments of the prerequisite operation
+- [ ] Every suggested step is one the caller can take with the tools it has, or says to ask a person
 - [ ] Error type URIs are stable and versioned like API endpoints
 - [ ] `suggestions` field is written as actionable, specific instructions
 - [ ] Stack traces and internal exception details never appear in responses

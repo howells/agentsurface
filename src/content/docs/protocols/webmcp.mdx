@@ -2,19 +2,20 @@
 title: WebMCP
 searchTitle: "WebMCP: browser tools for AI agents"
 description: Browser-native, page-scoped tools for agents, including the current W3C Community Group API and the older webmcp.dev library.
-lastVerified: 2026-12-08
+lastVerified: 2026-12-23
 ---
 
 ## Summary
 
-WebMCP lets a web page expose structured tools to an agent that is already visiting the page. The current specification is a W3C Community Group draft, not a W3C Standard. Its imperative API is `document.modelContext`; Chrome also documents a declarative form-based API. Chrome's origin trial starts in Chrome 149, and local development can use `chrome://flags/#enable-webmcp-testing`.
+WebMCP lets a web page expose structured tools to an agent that is already visiting the page. The current specification is a W3C Community Group draft, not a W3C Standard. Chrome documents an imperative API on `document.modelContext` and a declarative form-based API. The draft has since moved tool registration to `window.toolManager`, which Chrome doesn't document yet. Chrome's origin trial starts in Chrome 149, and local development can use `chrome://flags/#enable-webmcp-testing`.
 
 WebMCP is not remote MCP in a browser. The specification deliberately does not prescribe the Model Context Protocol wire format: a browser may bridge page tools to MCP, function calling, or another agent runtime. Use remote MCP for server-side capabilities that must be callable without visiting a page; use WebMCP when the page's current DOM, session, and user-visible state are the useful execution context.
 
-- Current API: `document.modelContext.registerTool(...)`, with `getTools()` and `executeTool()` for callers
+- API to build against: `document.modelContext.registerTool(...)`, with `getTools()` and `executeTool()` for callers, as Chrome documents it
+- Coming in the draft: `window.toolManager.registerTool(...)`; see [The Draft Has Moved](#the-draft-has-moved)
 - Scope: tools exposed by the active page and permitted frames
 - Transport: browser-defined; the WebMCP specification does not require MCP JSON-RPC
-- Status: Draft Community Group Report, dated 2026-10-27
+- Status: Draft Community Group Report, dated 2026-12-23
 - Chrome: origin trial from Chrome 149; no cross-browser commitment yet
 
 ## Minimal Imperative Tool
@@ -64,6 +65,20 @@ registration.abort();
 The tool annotations in the draft are `readOnlyHint`, `untrustedContentHint`, `consequentialHint` (the action has real-world consequences), and `debugging` (intended for developer tooling, not end users); all default to `false`. Callers enumerate and run tools with `await document.modelContext.getTools()` and `document.modelContext.executeTool(tool, input)`.
 
 Keep the registered tool set synchronized with the page state. A checkout tool should disappear when the cart is empty; a destructive tool should not remain registered merely because the component that created it unmounted incorrectly.
+
+## The Draft Has Moved
+
+The Community Group merged a new API shape in December 2026. Chrome's [imperative API page](https://developer.chrome.com/docs/ai/webmcp/imperative-api) (updated 2026-11-26) still documents the one above, so keep shipping that until Chrome's docs change.
+
+| Task          | Chrome's documented API                      | Draft of 2026-12-23                                |
+| ------------- | -------------------------------------------- | -------------------------------------------------- |
+| Register      | `document.modelContext.registerTool(tool)`   | `window.toolManager.registerTool(tool)`            |
+| Describe      | `description` and `inputSchema` on the tool  | The same fields inside `naturalLanguageProperties` |
+| Output schema | Optional, from Chrome 159                    | Required inside `naturalLanguageProperties`        |
+| List          | `document.modelContext.getTools()`           | `document.modelContext.getTools()`                 |
+| Run           | `document.modelContext.executeTool(tool, x)` | `tool.execute(x)`                                  |
+
+In the draft, a tool registered without `naturalLanguageProperties` is visible to scripts in the page and hidden from the browser's own agent. The move landed in [PR #416](https://github.com/webmachinelearning/webmcp/pull/416) on 2026-12-14. Keep registration in one module so that switching is one edit, and don't write code that supports both until a browser ships the new shape.
 
 ## Declarative Form Tools
 
@@ -116,6 +131,8 @@ Treat every tool description and result as untrusted content. The draft calls ou
 ## When to Use It
 
 Use WebMCP when the useful capability is tied to a page the user can see: filling a product configurator, manipulating a canvas, completing a form, operating authenticated account UI, or reading page-local state that has no stable server API.
+
+If you already ship an [MCP App](/docs/agentic-ui/mcp-apps#webmcp-inside-an-mcp-app), its SDK can publish the same tools through WebMCP.
 
 Prefer an HTTP API or remote MCP server when the capability should work headlessly, across many clients, or without loading your UI. A durable agent surface often provides both: remote capabilities for automation and WebMCP tools for page-specific interaction.
 

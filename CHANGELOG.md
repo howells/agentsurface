@@ -30,6 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- WebMCP explains the draft's move to `window.toolManager` and keeps Chrome's documented API
+  for working code. MCP Apps covers SDK 2.2.0, its WebMCP bridge, current client support and
+  ChatGPT's new widget origins. AG-UI and A2UI are at 1.0, and MCP covers the Events extension
+- Errors for agents, code execution, CLI Design, Agent Skills, AGENTS.md and Guardrails cite
+  measured results from late 2026. Suggested steps in an error must be ones the caller can take
 - Runtime UI Agent Bridge and the Pattern Studio demo move to ui-sdk `0.1.0-beta.26`: how
   steps report no change, which source an undo reports, and React-only benchmark figures.
   The demo now says when a staged change can't be put back

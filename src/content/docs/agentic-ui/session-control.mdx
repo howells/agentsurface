@@ -82,7 +82,7 @@ Users need to correct a running agent without starting over. Steering is the set
 
 Steering works best when the underlying run has checkpoints. If all state lives in a single model transcript, the controller cannot cleanly splice a new instruction into a run or resume from the right point after a correction. The runtime side of this - replay-safe activities, checkpointing partial state, injecting signals into a live workflow - belongs to [Durable Execution](/docs/agents/durable-execution). Session control owns the UX: how the injection is captured, shown, and acknowledged; durable execution owns how the running workflow absorbs it.
 
-AG-UI, originated at CopilotKit, is the current de facto layer for streaming agent state and steering events to a UI across vendors, adopted via SDKs rather than a pinned spec version; see the [Emerging Standards Watchlist](/docs/protocols/emerging-standards) for its status.
+AG-UI, originated at CopilotKit, is the current de facto layer for streaming agent state and steering events to a UI across vendors, with a versioned 1.0 specification that covers interrupting, resuming and cancelling a run; see the [Emerging Standards Watchlist](/docs/protocols/emerging-standards) for its status.
 
 ### Real-Time Media Turns and Interruption
 

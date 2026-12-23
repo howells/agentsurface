@@ -2,7 +2,7 @@
 title: MCP Apps
 searchTitle: "MCP Apps: interactive UI from an MCP server"
 description: Interactive UI delivered through MCP - how a server ships rich, sandboxed interfaces to any supporting client via tool results, when to use it over plain structured output, and its client support matrix.
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -16,11 +16,11 @@ Reach for MCP Apps when the value is in the interaction - selecting, filtering, 
   `io.modelcontextprotocol/ui`), Stable at version `2026-01-26`. It merges the earlier MCP-UI and
   OpenAI Apps SDK lineages into one standard (OpenAI's Apps SDK documentation now lives under
   "Plugins" at developers.openai.com/plugins); the reference SDK (`@modelcontextprotocol/ext-apps`
-  on npm) is at v2.0.4 (2026-10-27), a patch release that changes examples and dependencies, not the
-  library API. Per the official [client support
+  on npm) is at v2.2.0 (2026-12-16). Per the official [client support
   matrix](https://modelcontextprotocol.io/extensions/client-matrix), supporting clients are Claude
-  (web), Claude Desktop, VS Code GitHub Copilot, Microsoft 365 Copilot, Goose, Postman, MCPJam,
-  ChatGPT, Cursor, Archestra.AI, and PostHog Code - and OpenAI directs new ChatGPT apps to the MCP
+  (web), Claude Desktop, VS Code GitHub Copilot, Microsoft 365 Copilot, Goose, ChatGPT, Cursor,
+  Glean and Paperclip, with partial support in Kiro and Cherry Studio. Claude Code and OpenCode
+  aren't marked as supporting it (read 2026-12-23) - and OpenAI directs new ChatGPT apps to the MCP
   Apps standard keys rather than a proprietary surface.
 </Callout>
 
@@ -71,6 +71,18 @@ The lifecycle runs alongside the ordinary tool call:
 - **Update** - render returned state; keep durable application state on the server rather than relying on the iframe's lifetime.
 - **Degrade** - a client without UI support consumes the tool's text and structured results.
 
+## WebMCP Inside an MCP App
+
+You no longer choose between the two. Since v2.1.0 (2026-11-10) the SDK bridges them both ways: tools registered with `App.registerTool()` are mirrored into `document.modelContext` where the browser has it, and tools the page registers there are served to the host over the Apps `tools/list` and `tools/call` messages. It is on by default, and `webMcpBridge: false` turns it off. The rules for it are in the draft specification, not the Stable `2026-01-26` one.
+
+## New in the Draft
+
+Version 2.2.0 adds three features that exist in the SDK and the draft specification only. Treat each as an enhancement, because the release doesn't say which hosts support them.
+
+- **Saved view state:** a view stores its state with `ui/set-view-state` and gets it back when the host shows it again.
+- **Entrypoints:** `_meta.ui.entrypoints` says a person may open the view directly, from the host's own UI (`global`) or inside a conversation (`thread`).
+- **Display modes on the resource:** `_meta.ui` lists `availableDisplayModes` and a `preferredDisplayMode`. This replaces `appCapabilities.availableDisplayModes`, which is deprecated.
+
 ## Security Model
 
 An MCP App is untrusted UI from a third-party server running inside a trusted client. The security model rests on two boundaries:
@@ -86,9 +98,11 @@ A UI resource the host cannot load, or cannot reach at all, fails silently in fr
 
 **Content-Security-Policy.** The standard extension declares network access on the resource's `_meta.ui.csp` object, not in a response header: `connectDomains` for fetch/XHR/WebSocket origins, `resourceDomains` for scripts, stylesheets, images, and fonts, `frameDomains` for nested iframes, and `baseUriDomains` for allowed base URIs. A host enforces these declarations and allows nothing beyond them, so every origin the UI touches - including `localhost` in development - must be listed. See the [MCP Apps CSP and CORS reference](https://apps.extensions.modelcontextprotocol.io/api/documents/csp-and-cors.html). If the UI instead serves from an external HTTP origin with its own CSP header, that policy needs `frame-ancestors` including the hosts that will embed it (for example `https://chatgpt.com` and `https://claude.ai`) alongside a scoped `connect-src`, `form-action`, `img-src`, `script-src`, and `style-src` - never a `*` wildcard.
 
-**Domain.** `_meta.ui.domain` gives the view a stable sandbox origin, useful for OAuth callbacks, CORS allowlisting, and API key restrictions; the [MCP Apps specification](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) notes the exact origin format is host-dependent. The host fetches the view's HTML through MCP `resources/read` over its authenticated MCP connection, so `domain` is not a requirement that a public, unauthenticated website serve the app, and the origin it names is host-specific deployment detail. The no-auth-wall rule applies only if you serve the view from an external HTTP origin: there, a 401/403 response or a login form in the body breaks the view in front of the user instead of degrading gracefully.
+**Domain.** In the specification, `_meta.ui.domain` gives the view a stable sandbox origin, useful for OAuth callbacks, CORS allowlisting, and API key restrictions; the [MCP Apps specification](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) notes the exact origin format is host-dependent. The host fetches the view's HTML through MCP `resources/read` over its authenticated MCP connection, so `domain` is not a requirement that a public, unauthenticated website serve the app, and the origin it names is host-specific deployment detail. The no-auth-wall rule applies only if you serve the view from an external HTTP origin: there, a 401/403 response or a login form in the body breaks the view in front of the user instead of degrading gracefully.
 
 OpenAI's plugin bridge (the former Apps SDK) still reads its own legacy keys - `openai/widgetDomain` for the origin and `openai/widgetCSP` with `connect_domains`/`resource_domains` (snake_case) for the same connect and resource origins.
+
+ChatGPT no longer lets either domain key choose where a widget runs. It is moving remote apps to an origin derived from the exact MCP server URL, in the form `https://mcp-endpoint-<hash>.web-sandbox.oaiusercontent.com`, and told developers to prepare by 15 December 2026. Update CORS allowlists, embedded pages and API key restrictions that name the old origin, and expect the origin to change if the server URL does. Keep the domain keys, which still drive "Open in app" and link handling. See [OpenAI's migration guide](https://developers.openai.com/plugins/guides/widget-origin-migration).
 
 ## Failure Modes
 

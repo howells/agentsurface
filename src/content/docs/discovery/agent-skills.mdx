@@ -2,7 +2,7 @@
 title: Agent Skills
 searchTitle: How to publish Agent Skills for your product
 description: Packaging reusable agent instructions, scripts, references, and assets.
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 Agent Skills are portable capability folders for agents. A skill teaches an agent how to do a specific task without putting every instruction into the base prompt.
@@ -62,6 +62,16 @@ That means descriptions matter. Write them as routing instructions:
 | Migration     | Use when preparing a database migration PR with schema diff, rollback notes, and verification steps. |
 
 Do not inline every workflow into a catalog file. Point to the skill and let the agent load details only when the task calls for it.
+
+## Keep Them Few and Short
+
+Skills written by people help, on the evidence so far. [SkillsBench](https://arxiv.org/abs/2602.12670) ran 87 terminal tasks across 18 model and harness combinations, and curated skills raised the average pass rate from 33.9% to 50.5%. How they were written made most of the difference:
+
+- One to three skills for a task gained 18 to 19 points. Four or more gained 10.
+- Compact and standard-length skills gained 19 to 21.5 points. Exhaustive documentation gained 0.7.
+- Skills the models wrote for themselves scored below having no skill at all, on all three setups tested.
+
+The tasks were paired with good skills by design, so expect less in practice, and test each skill against the same task without it.
 
 ## Publishing Skills
 

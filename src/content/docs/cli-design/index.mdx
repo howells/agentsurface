@@ -153,6 +153,8 @@ If people use your tool too, print text in a terminal, switch to JSON when the o
 
 A CLI suits coding agents, which already have a shell, and work that goes into scripts or CI. An [MCP server](/docs/mcp-servers) suits assistants with no shell, and products where each customer signs in with their own account. If you have both kinds of user, offer both on top of the same API so the rules and permissions match. Arcjet, a security company, describes its [CLI and MCP server](https://arcjet.com/blog/designing-a-cli-for-ai-agents) as two clients for the same platform.
 
+Don't expect one to be cheaper or more reliable in every case. An [October 2026 study](https://arxiv.org/abs/2610.34298) gave six models the same capabilities through both, across three simulated environments. Results and token costs differed a lot, but neither won throughout: one model did far better with the CLI on one task set and slightly better with MCP on another. It used small and mid-sized models, so test yours on your own tasks.
+
 Agents can also write code that calls a CLI many times and returns only the answer. [Code execution](/docs/mcp-servers/code-execution) covers what that needs from your tool.
 
 ## How to improve a CLI you already have

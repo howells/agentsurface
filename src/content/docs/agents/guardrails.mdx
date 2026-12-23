@@ -79,6 +79,7 @@ Several systems provide guardrail primitives to compose rather than build from s
 - **Pattern-only injection detectors** - denylist matching catches yesterday's attacks and misses novel phrasings. Combine classifiers with structural defenses (untrusted-data separation, tool-argument validation).
 - **Moderation mistaken for authorization** - a content filter decides whether text is allowed, never whether this principal may perform this action. Authorization belongs in [tool design](/docs/tool-design/idempotency-and-safety), enforced server-side.
 - **Cost guards that kill legitimate long runs** - a flat token cap stopping a valid multi-hour job is an outage, not a control. Budget per run and per task class, and surface a structured "budget exceeded" error the caller can resume from.
+- **Monitoring mistaken for prevention** - a monitor that reviews transcripts afterwards can miss a careful attack. In [METR's review of Anthropic's internal agent monitoring](https://metr.org/blog/2026-12-22-anthropic-control-assessment/) (December 2026), blocking classifiers stopped 15% of 861 injected attack trajectories, 2% reached a human reviewer, and none were escalated. Limit what the agent can reach first, and treat monitoring as a second layer.
 - **Unlogged decisions** - a guardrail that blocks without a trace ID and reason is unauditable. Log every allow/block decision.
 
 ## Related
