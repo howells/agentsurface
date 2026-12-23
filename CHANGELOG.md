@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- A test of the CLI guide on two agents, 120 runs on an ordinary CLI and a guided one, with
+  the code and results in `experiments/cli-agent-test`
 - CLI Design opens with a full guide to CLI design for AI agents: a direct answer, a table of
   what to provide and how to check it, a tested one-file example, and advice on CLI or MCP
 - Public Readiness Scanners opens with a comparison table and which checker to use when

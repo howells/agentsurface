@@ -74,8 +74,9 @@ All four have a 1.05M-token context window and 128K maximum output. In prose the
 
 ## Anti-pattern example IDs
 
-Some docs deliberately show outdated model IDs as examples of what _not_ to ship. These are exempt from the model-ID check because their staleness is the point of the example. This section is their allowlist - keep it in sync with the anti-pattern docs.
+Some docs deliberately show outdated model IDs as examples of what _not_ to ship. These are exempt from the model-ID check because their staleness is the point of the example. A dated test is also exempt, because it must name the model it ran. This section is their allowlist - keep it in sync with those docs.
 
-| ID                | Where                             | Why exempt                                                                                    |
-| ----------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `claude-3-sonnet` | `context-files/anti-patterns.mdx` | Deliberately-stale model pin in the "auto-generated boilerplate nobody curates" anti-pattern. |
+| ID                  | Where                             | Why exempt                                                                                       |
+| ------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `claude-3-sonnet`   | `context-files/anti-patterns.mdx` | Deliberately-stale model pin in the "auto-generated boilerplate nobody curates" anti-pattern.    |
+| `claude-sonnet-5-6` | `cli-design/agent-test.mdx`       | The model used in a dated test. The test must name what it ran, whatever the current default is. |

@@ -10,6 +10,7 @@
     "input-hardening",
     "safety-rails",
     "agent-knowledge-packaging",
-    "cli-scale"
+    "cli-scale",
+    "agent-test"
   ]
 }
