@@ -19,7 +19,7 @@
  * **Canonical URL:** https://www.braintrust.dev/docs
  *
  * **Customisation checklist:**
- * - [ ] Update AGENT_MODEL to your model ID (claude-opus-5-5, claude-sonnet-5-5, etc.)
+ * - [ ] Update AGENT_MODEL to your model ID (claude-opus-5-6, claude-sonnet-5-6, etc.)
  * - [ ] Customize runAgent() to call your actual agent
  * - [ ] Add domain-specific scorers (not just factuality)
  * - [ ] Load real production traces or a labelled dataset (see `initDataset`)
@@ -43,9 +43,9 @@ import { Factuality } from "autoevals";
 import { z } from "zod";
 
 // <CUSTOMISE>: Update model and project
-const AGENT_MODEL = "claude-opus-5-5";
+const AGENT_MODEL = "claude-opus-5-6";
 const PROJECT_NAME = "agent-routing-eval";
-// Claude Opus 5.5 list price per million tokens (claude-api skill, cached 2026-10-06):
+// Claude Opus 5.6 list price per million tokens (Anthropic pricing page, 2026-12-23):
 // $4 input / $20 output. Check current pricing before relying on these numbers.
 const INPUT_USD_PER_MTOK = 4;
 const OUTPUT_USD_PER_MTOK = 20;

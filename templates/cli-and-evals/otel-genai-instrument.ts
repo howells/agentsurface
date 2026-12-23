@@ -56,7 +56,7 @@ import {
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 
 // <CUSTOMISE>: Update model, provider, agent name, system prompt
-const MODEL_NAME = "claude-opus-5-5";
+const MODEL_NAME = "claude-opus-5-6";
 const PROVIDER = "anthropic";
 const AGENT_NAME = "support-agent";
 const SYSTEM_PROMPT = "You are a helpful AI agent...";

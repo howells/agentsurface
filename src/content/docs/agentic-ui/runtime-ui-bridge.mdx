@@ -161,7 +161,7 @@ const tools = Object.fromEntries(
 export async function POST(request: Request) {
   const { messages } = await request.json();
   const result = streamText({
-    model: "anthropic/claude-sonnet-5-5",
+    model: "anthropic/claude-sonnet-5.6",
     messages: await convertToModelMessages(messages),
     tools,
   });

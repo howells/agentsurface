@@ -55,9 +55,9 @@ prompts:
   - "{{input}}"
 
 # <CUSTOMISE>: The agent or model under test. Use a current provider ID, e.g.
-# anthropic:messages:claude-opus-5-5, or an HTTP provider that calls your agent.
+# anthropic:messages:claude-opus-5-6, or an HTTP provider that calls your agent.
 providers:
-  - id: anthropic:messages:claude-opus-5-5
+  - id: anthropic:messages:claude-opus-5-6
     label: Agent under test
 
 # Applied to every test: a case whose payload is still a placeholder fails, so an unfilled

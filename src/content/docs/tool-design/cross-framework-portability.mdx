@@ -481,7 +481,7 @@ const agent = new Agent({
 });
 ```
 
-**Anthropic inline tool definitions (beta, 2026-09-22):** a different mechanism from tool search. A mid-conversation system message can carry `tool_addition` blocks with full tool definitions under the `inline-tools-2026-09-15` beta header (MCP toolsets additionally use `mcp-client-2026-09-15`), adding tools without breaking the cached prefix. The ordinary tool search types above need neither header. See the [release notes](https://platform.claude.com/docs/en/release-notes/overview#september-22-2026).
+**Anthropic inline tool definitions (beta, 2026-09-22):** a different mechanism from tool search. A mid-conversation system message can carry `tool_addition` blocks with full tool definitions under the `inline-tools-2026-09-15` beta header (MCP toolsets additionally use `mcp-client-2026-09-15`), adding tools without breaking the cached prefix. The ordinary tool search types above need neither header. See [forcing tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use).
 
 ### Programmatic Tool Calling
 
@@ -489,7 +489,7 @@ Both providers can let the model write code that calls several tools, so interme
 
 ### Provider Constraints the Adapter Must Know
 
-- **Claude forced tool choice:** Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 reject `tool_choice` of type `any` or `tool` with a 400. Use `auto` with a prompt instruction, plus strict tool use (`strict: true`) where you need schema-valid arguments, or structured outputs when the forced call only existed to get JSON back. An adapter that always forces a tool must check the model first. See the [release notes](https://platform.claude.com/docs/en/release-notes/overview#september-22-2026).
+- **Claude forced tool choice:** Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 reject `tool_choice` of type `any` or `tool` with a 400. Use `auto` with a prompt instruction, plus strict tool use (`strict: true`) where you need schema-valid arguments, or structured outputs when the forced call only existed to get JSON back. An adapter that always forces a tool must check the model first. See [forcing tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use).
 - **Claude capability discovery:** the Models API (2026-10-06) reports `capabilities.server_tools.code_execution` (the model accepts the server code-execution tool) separately from top-level `capabilities.code_execution` (code can call the request's other tools). Check the right one before enabling programmatic tool calling, instead of hard-coding model names. See the [release notes](https://platform.claude.com/docs/en/release-notes/overview#october-6-2026).
 - **Claude API version pin:** pin `anthropic-version` deliberately. Version `2026-10-21` removes `temperature`, `top_p` and `top_k` (a 400 if sent), so an adapter that passes sampling parameters through must drop them before moving to that version, and SDK majors that default to it (Python 2.0.0, TypeScript 1.0.0) pick it up on upgrade. See the [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21) and [API Versioning](/docs/api-surface/api-versioning).
 - **OpenAI endpoint:** tool calling for GPT-6 models requires the Responses API.

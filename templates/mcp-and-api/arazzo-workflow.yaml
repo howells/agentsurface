@@ -69,7 +69,7 @@ workflows:
           description: Name of the new agent
         agent_model:
           type: string
-          description: Model to use (claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5)
+          description: Model to use (claude-opus-5-6 | claude-sonnet-5-6 | claude-haiku-5-5)
         idempotency_key:
           type: string
           description: |

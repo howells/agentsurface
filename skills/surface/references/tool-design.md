@@ -119,7 +119,7 @@ parameters, execute })`.
   properties, but a request caps at 20 strict tools, 24 optional parameters and
   16 union-typed parameters across strict schemas, with a 180 s compile timeout.
   Spend strictness where a malformed call is costly.
-- **Claude forced tool choice:** Opus 5.5, Sonnet 5.5 and Fable 5.1 reject
+- **Claude forced tool choice:** Opus 5.6, Sonnet 5.6 and Fable 5.2 reject
   `tool_choice` `any` and `tool` with a 400; use `auto` with `strict: true` or
   structured outputs.
 - **Claude API version `2026-10-21`** (the default in the new major SDKs)

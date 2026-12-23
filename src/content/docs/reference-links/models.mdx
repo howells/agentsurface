@@ -1,82 +1,83 @@
 ---
 title: Model Reference
 searchTitle: Current AI model IDs by provider
-description: Canonical October 2026 model IDs for every provider - the single source of truth for the model-ID integrity check.
-lastVerified: 2026-10-29
+description: Canonical December 2026 model IDs for every provider - the single source of truth for the model-ID integrity check.
+lastVerified: 2026-12-23
 ---
 
 This is the canonical list of model IDs Agent Surface uses in examples. Every model-ID string in the docs and in the template kits must appear here. `scripts/check-docs-integrity.mjs` parses this page's code-formatted IDs into an allowlist and flags any model-ID-shaped string elsewhere in the corpus that is not on it - including bare Anthropic role aliases (`opus-4-7`) and prose model names (`Opus 4.8`). Update this page first, then run the sweep.
 
-Verified against provider documentation on 2026-10-29.
+Verified against provider documentation on 2026-12-23.
 
 ## Anthropic
 
 | Model      | API ID              | Role                | Notes                                                                                              |
 | ---------- | ------------------- | ------------------- | -------------------------------------------------------------------------------------------------- |
-| Fable 5.1  | `claude-fable-5-1`  | Flagship            | Supersedes Fable 5; highest-capability publicly available model for deep reasoning and long tasks. |
-| Opus 5.5   | `claude-opus-5-5`   | Recommended default | Released 2026-09-22. Supersedes Opus 5; 1M context, effort control.                                |
-| Sonnet 5.5 | `claude-sonnet-5-5` | Balanced            | Released 2026-09-28. Supersedes Sonnet 5; fast iteration and everyday agent loops.                 |
-| Haiku 5.5  | `claude-haiku-5-5`  | Fast / low cost     | Released 2026-10-07. Supersedes Haiku 4.5; cheap evals, classification, high-volume calls.         |
+| Fable 5.2  | `claude-fable-5-2`  | Flagship            | Released 2026-11-09. Supersedes Fable 5.1; for demanding reasoning and long-horizon agent work.    |
+| Opus 5.6   | `claude-opus-5-6`   | Recommended default | Released 2026-12-21. Supersedes Opus 5.5; Anthropic's suggested starting point for most workloads. |
+| Sonnet 5.6 | `claude-sonnet-5-6` | Balanced            | Released 2026-12-21. Supersedes Sonnet 5.5; for well-scoped coding and agent work.                 |
+| Haiku 5.5  | `claude-haiku-5-5`  | Fast / low cost     | Released 2026-10-07. Cheap evals, classification, high-volume calls.                               |
 
-All four current models have a 1M-token context window and 128K synchronous output. Current IDs are dateless - do not append a date suffix.
+All four current models have a 1M-token context window and 128K synchronous output. Current IDs are dateless - do not append a date suffix. Vercel AI Gateway writes the version with a dot instead of a dash, as in `anthropic/claude-sonnet-5.6`.
 
-Anthropic also documents **Mythos**, a restricted tier above Fable 5.1 for approved Project Glasswing participants. Its IDs are published (claude-mythos-5-1, claude-mythos-5), but access is restricted, so they are deliberately not on the allowlist; do not reference them in general examples.
+**Before you change a pin:** thinking is always on for Fable 5.2, Opus 5.6 and Sonnet 5.6, and thinking tokens count towards `max_tokens`, so a small limit can end the response before any text. Code that edits a conversation's system prompt, tools or earlier messages can break on all three. Fable 5.2 and Opus 5.6 also need 30-day data retention; Opus 5.6 is available with zero data retention only to eligible organisations. Work through the [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide), [Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide) or [Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide) migration guide first.
 
-**Retired 2026-06-15:** Opus 4 and Sonnet 4. **Retired 2026-08-05:** Opus 4.1. **Deprecated 2026-09-30:** Sonnet 4.5, retiring 2026-11-30.
+Anthropic also documents **Mythos**, a tier available only to organisations it has verified. Its IDs are published (claude-mythos-5-2, claude-mythos-5-1, claude-mythos-5), but access is restricted, so they are deliberately not on the allowlist; do not reference them in general examples.
 
-**House policy, not provider retirement:** Opus 4.7, Opus 4.8, and Sonnet 4.6 are still active on the Claude API (retirement is not sooner than 2027-04-16, 2027-05-28, and 2027-02-17 respectively), and so are Opus 5, Fable 5, Sonnet 5, and Haiku 4.5. This repo keeps them off the allowlist so examples pin current models, and the model-ID check flags them, including bare aliases and prose mentions. Use them only in your own code, where a deliberate pin is fine. **Superseded 2026-09-22:** Opus 5 and Fable 5. **Superseded 2026-09-28:** Sonnet 5. **Superseded 2026-10-07:** Haiku 4.5. Replace default pins with `claude-opus-5-5`, flagship pins with `claude-fable-5-1`, balanced pins with `claude-sonnet-5-5`, and fast pins with `claude-haiku-5-5`.
+**Retired 2026-06-15:** Opus 4 and Sonnet 4. **Retired 2026-08-05:** Opus 4.1. **Retired 2026-11-30:** Sonnet 4.5. **Deprecated 2026-11-23:** Opus 4.5, retiring 2027-01-22.
+
+**House policy, not provider retirement:** Fable 5.1, Fable 5, Opus 5.5, Opus 5, Opus 4.8, Opus 4.7, Opus 4.6, Sonnet 5.5, Sonnet 5, Sonnet 4.6 and Haiku 4.5 are still active on the Claude API. This repo keeps them off the allowlist so examples pin current models, and the model-ID check flags them, including bare aliases and prose mentions. Use them only in your own code, where a deliberate pin is fine. **Superseded 2026-11-09:** Fable 5.1. **Superseded 2026-12-21:** Opus 5.5 and Sonnet 5.5. Replace default pins with `claude-opus-5-6`, flagship pins with `claude-fable-5-2`, balanced pins with `claude-sonnet-5-6`, and fast pins with `claude-haiku-5-5`.
 
 Anthropic API version `2026-10-21` removes `temperature`, `top_p`, and `top_k` (a request that sends them returns a 400); new major SDKs default to it. Do not set them in examples.
 
 ## OpenAI
 
-| Model         | API ID          | Role       | Notes                                                                        |
-| ------------- | --------------- | ---------- | ---------------------------------------------------------------------------- |
-| GPT-6 Astra   | `gpt-6-astra`   | Flagship   | Highest-capability OpenAI tier.                                              |
-| GPT-6.1 Sol   | `gpt-6.1-sol`   | Reasoning  | Ultrafast option launched 2026-10-08.                                        |
-| GPT-6.1 Terra | `gpt-6.1-terra` | Balanced   | Launched 2026-10-26. Most capability per dollar for everyday agent work.     |
-| GPT-6 Luna    | `gpt-6-luna`    | Value tier | Fastest and cheapest; the default wherever a cheaper OpenAI model is wanted. |
+| Model         | API ID          | Role       | Notes                                                                             |
+| ------------- | --------------- | ---------- | --------------------------------------------------------------------------------- |
+| GPT-6.3 Astra | `gpt-6.3-astra` | Flagship   | Launched 2026-12-11. Complex coding, visual design and research.                  |
+| GPT-6.2 Sol   | `gpt-6.2-sol`   | Everyday   | Launched 2026-11-17. OpenAI's suggestion for everyday coding and agent workflows. |
+| GPT-6.1 Terra | `gpt-6.1-terra` | Fast       | Launched 2026-10-26. Fast, efficient model for visual reasoning and computer use. |
+| GPT-6 Luna    | `gpt-6-luna`    | Value tier | Cheapest of the four; the default wherever a cheaper OpenAI model is wanted.      |
 
-All four have a 1.05M-token context window and 128K maximum output. In prose the family names are GPT-6 and GPT-6.1; `gpt-6` and `gpt-6.1` are allowlisted for that prose use only and are not API IDs - never pin them.
+All four have a 1.05M-token context window and 128K maximum output. In prose the family names are GPT-6, GPT-6.1, GPT-6.2 and GPT-6.3; `gpt-6`, `gpt-6.1`, `gpt-6.2` and `gpt-6.3` are allowlisted for that prose use only and are not API IDs - never pin them.
 
-**Superseded 2026-10:** the GPT-5.6 tiers (Sol, Terra, Luna) remain available but the GPT-6 family replaces them in examples, as GPT-5.5 and GPT-5.4 were replaced earlier - the model-ID check flags remaining GPT-5.6, GPT-5.5, and GPT-5.4 pins. The o-series reasoning models are retiring model by model, not on one date: o1, o1-pro, o3-mini, and o4-mini were shut down on 2026-10-23, the deep-research variants on 2026-07-23, and o3 and o3-pro are scheduled for 2026-12-11. Check each ID on OpenAI's deprecations page. Do not use any of them in examples.
+**Superseded 2026-11 and 2026-12:** gpt-6-astra, gpt-6.2-astra, gpt-6-sol and gpt-6.1-sol are still in OpenAI's catalogue but are no longer its featured models, so examples use the IDs above. The model-ID check also flags GPT-5.6 and earlier pins. **Shut down 2026-10-23:** o1, o1-pro, o3-mini and o4-mini. **Shut down 2026-12-11:** o3, o3-pro and the original GPT-5 models. **Shutting down 2027-01-14:** GPT-4o and GPT-4.1. Check each ID on OpenAI's [deprecations page](https://developers.openai.com/api/docs/deprecations). Do not use any of them in examples.
 
 ## Google
 
-| Model                    | API ID                   | Role     | Notes                                                                           |
-| ------------------------ | ------------------------ | -------- | ------------------------------------------------------------------------------- |
-| Gemini 3.8 Flash         | `gemini-3.8-flash`       | Current  | Stable, updated 2026-09. Default Google model for agent and eval examples.      |
-| Gemini 3.7 Flash         | `gemini-3.7-flash`       | Previous | Previous-generation Flash model; retain only for deliberate compatibility pins. |
-| Gemini 3.5 Flash-Lite    | `gemini-3.5-flash-lite`  | Fast     | GA 2026-07-21. Cheaper 3.5-series model for high-volume, low-cost calls.        |
-| Gemini 3.1 Pro (preview) | `gemini-3.1-pro-preview` | Preview  | Higher-capability preview; still preview as of 2026-10-29 - pin the full ID.    |
+| Model                 | API ID                  | Role            | Notes                                                                                                     |
+| --------------------- | ----------------------- | --------------- | --------------------------------------------------------------------------------------------------------- |
+| Gemini Carbon         | `gemini-4-carbon`       | Flagship        | Released 2026-11-10. Google's strongest reasoning model, for long asynchronous work.                      |
+| Gemini Neon           | `gemini-4-neon`         | Balanced        | Released 2026-11-18. Interactive software engineering and dense knowledge work.                           |
+| Gemini Helium         | `gemini-helium`         | Everyday        | Released 2026-12-18. High-volume work, parallel subagents and computer use. The ID has no version number. |
+| Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | Fast / low cost | GA 2026-07-21. Google's fastest and cheapest general model.                                               |
 
-**Superseded 2026-09:** Gemini 3.8 Flash replaces Gemini 3.7 Flash as the example default. Gemini 3.6 Flash is no longer on the allowlist; that is a repo choice, not a Google retirement. (Gemini 3.5 Pro is not listed because it has not reached GA.)
+**Superseded 2026-11 and 2026-12:** Gemini Helium succeeds Gemini Hydrogen (gemini-4-hydrogen). Google calls Gemini 3.8 Flash previous-generation; it remains available with no shutdown date. Requests for Gemini 3.7 Flash now go to 3.8 Flash. Gemini Argon (gemini-4-argon) was deprecated on 2026-12-15: existing projects are routed to Carbon and new projects cannot call it. Gemini 3.1 Pro is still a preview. None of these are on the allowlist.
 
 ## Embeddings and reranking
 
-| Model                  | API ID                   | Provider | Notes                                                                                                              |
-| ---------------------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| Text Embedding 3 Large | `text-embedding-3-large` | OpenAI   | High-dimensional; strongest OpenAI embedding.                                                                      |
-| Text Embedding 3 Small | `text-embedding-3-small` | OpenAI   | Cost-optimized sibling; still current, chosen for cheap/high-volume retrieval.                                     |
-| Voyage 4 Large         | `voyage-4-large`         | Voyage   | Highest-quality Voyage retrieval embedding.                                                                        |
-| Voyage 4               | `voyage-4`               | Voyage   | Balanced Voyage embedding.                                                                                         |
-| Voyage 4 Lite          | `voyage-4-lite`          | Voyage   | Lower cost / latency.                                                                                              |
-| Voyage Code 4          | `voyage-code-4`          | Voyage   | Code retrieval embedding; 32K context, selectable 256 / 512 / 1024 / 2048 dimensions.                              |
-| Voyage 4 Nano          | `voyage-4-nano`          | Voyage   | Not in Voyage's hosted API embeddings table as of 2026-10-29; confirm it is available to you before pinning it.    |
-| Voyage Context 4       | `voyage-context-4`       | Voyage   | Contextualized-chunk embedding.                                                                                    |
-| Voyage Multimodal 3.5  | `voyage-multimodal-3-5`  | Voyage   | Voyage multimodal model - text, image, and video embeddings in one space.                                          |
-| Cohere Embed 5 Pro     | `embed-v5.0-pro`         | Cohere   | Launched 2026-09-30. Text and image; 128K-token context. Current Cohere embedding.                                 |
-| Cohere Embed 5 Fast    | `embed-v5.0-fast`        | Cohere   | Launched 2026-09-30. Same inputs and context as Pro at lower cost.                                                 |
-| Cohere Embed v4        | `embed-v4.0`             | Cohere   | Previous Cohere generation, still available. Multimodal (text + image); Matryoshka dimensions (256-1536).          |
-| Cohere Rerank 5 Pro    | `rerank-v5.0-pro`        | Cohere   | Released 2026-10-21. Current rerank generation, with Context Focus passage selection.                              |
-| Cohere Rerank 5 Fast   | `rerank-v5.0-fast`       | Cohere   | Released 2026-10-21. Lower-cost sibling of Rerank 5 Pro. Older `rerank-3.5` and `rerank-4.0` IDs may remain valid. |
-| Gemini Embedding 2     | `gemini-embedding-2`     | Google   | Google's current embedding model.                                                                                  |
+| Model                  | API ID                   | Provider | Notes                                                                                                                                |
+| ---------------------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Text Embedding 3 Large | `text-embedding-3-large` | OpenAI   | High-dimensional; strongest OpenAI embedding.                                                                                        |
+| Text Embedding 3 Small | `text-embedding-3-small` | OpenAI   | Cost-optimized sibling; still current, chosen for cheap/high-volume retrieval.                                                       |
+| Voyage 4 Large         | `voyage-4-large`         | Voyage   | Highest-quality Voyage retrieval embedding.                                                                                          |
+| Voyage 4               | `voyage-4`               | Voyage   | Balanced Voyage embedding.                                                                                                           |
+| Voyage 4 Lite          | `voyage-4-lite`          | Voyage   | Lower cost / latency.                                                                                                                |
+| Voyage Code 4          | `voyage-code-4`          | Voyage   | Code retrieval embedding; 32K context, selectable 256 / 512 / 1024 / 2048 dimensions.                                                |
+| Voyage 4 Nano          | `voyage-4-nano`          | Voyage   | Open-weight model on Hugging Face, not a hosted API model.                                                                           |
+| Voyage Context 4       | `voyage-context-4`       | Voyage   | Contextualized-chunk embedding.                                                                                                      |
+| Voyage Multimodal 3.5  | `voyage-multimodal-3.5`  | Voyage   | Voyage multimodal model - text, image, and video embeddings in one space.                                                            |
+| Cohere Embed 5 Pro     | `embed-v5.0-pro`         | Cohere   | Launched 2026-09-30. Text and image; 128K-token context. Current Cohere embedding.                                                   |
+| Cohere Embed 5 Fast    | `embed-v5.0-fast`        | Cohere   | Launched 2026-09-30. Same inputs and context as Pro at lower cost.                                                                   |
+| Cohere Embed v4        | `embed-v4.0`             | Cohere   | Previous Cohere generation, still available. Multimodal (text + image); Matryoshka dimensions (256-1536).                            |
+| Cohere Rerank 5 Pro    | `rerank-v5.0-pro`        | Cohere   | Released 2026-10-21. Current rerank generation, with Context Focus passage selection.                                                |
+| Cohere Rerank 5 Fast   | `rerank-v5.0-fast`       | Cohere   | Released 2026-10-21. Lower-cost sibling of Rerank 5 Pro. Cohere still lists `rerank-v4.0-pro`, `rerank-v4.0-fast` and `rerank-v3.5`. |
+| Gemini Embedding 2     | `gemini-embedding-2`     | Google   | Google's current embedding model.                                                                                                    |
 
 ## Anti-pattern example IDs
 
-Some docs deliberately show outdated model IDs as examples of what _not_ to ship. These are exempt from the model-ID check because their staleness is the point of the example. A dated test is also exempt, because it must name the model it ran. This section is their allowlist - keep it in sync with those docs.
+Some docs deliberately show outdated model IDs as examples of what _not_ to ship. These are exempt from the model-ID check because their staleness is the point of the example. This section is their allowlist - keep it in sync with those docs.
 
-| ID                  | Where                             | Why exempt                                                                                       |
-| ------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `claude-3-sonnet`   | `context-files/anti-patterns.mdx` | Deliberately-stale model pin in the "auto-generated boilerplate nobody curates" anti-pattern.    |
-| `claude-sonnet-5-6` | `cli-design/agent-test.mdx`       | The model used in a dated test. The test must name what it ran, whatever the current default is. |
+| ID                | Where                             | Why exempt                                                                                    |
+| ----------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `claude-3-sonnet` | `context-files/anti-patterns.mdx` | Deliberately-stale model pin in the "auto-generated boilerplate nobody curates" anti-pattern. |

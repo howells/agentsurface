@@ -11,10 +11,10 @@ The ability to inspect agent execution: which tools called, in order, with what 
 
 ```
 invoke_agent my-agent
-├── chat claude-opus-5-5          (model call: tokens, latency)
+├── chat claude-opus-5-6          (model call: tokens, latency)
 ├── execute_tool search_docs      (tool name, call id, duration, status)
 ├── execute_tool read_file
-└── chat claude-opus-5-5
+└── chat claude-opus-5-6
 ```
 
 ---
@@ -38,19 +38,19 @@ const tracer = trace.getTracer("agent");
 
 async function callModel(prompt: string) {
   return tracer.startActiveSpan(
-    "chat claude-opus-5-5",
+    "chat claude-opus-5-6",
     {
       attributes: {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "anthropic",
-        "gen_ai.request.model": "claude-opus-5-5",
+        "gen_ai.request.model": "claude-opus-5-6",
         "gen_ai.request.max_tokens": 4096,
       },
     },
     async (span) => {
       try {
         const response = await callClaude({
-          model: "claude-opus-5-5",
+          model: "claude-opus-5-6",
           max_tokens: 4096,
           messages: [{ role: "user", content: prompt }],
         });
@@ -140,7 +140,7 @@ Requirement levels differ by attribute and by span type, so do not read this as 
 
 - `gen_ai.operation.name` - required, e.g. "chat"
 - `gen_ai.provider.name` - required on inference and client agent spans (conditionally required on others); use the well-known values, e.g. "anthropic", "openai", "gcp.gemini", "gcp.vertex_ai"
-- `gen_ai.request.model` - conditionally required when available, e.g. "claude-opus-5-5"
+- `gen_ai.request.model` - conditionally required when available, e.g. "claude-opus-5-6"
 - `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` - recommended
 - `gen_ai.request.temperature`, `gen_ai.request.max_tokens` - optional request parameters; record temperature only for models that accept one
 - `gen_ai.response.model`, `error.type` - when available, and when the call fails
@@ -183,8 +183,8 @@ traceloop.initialize({
 const { default: Anthropic } = await import("@anthropic-ai/sdk");
 const client = new Anthropic();
 const response = await client.messages.create({
-  model: "claude-opus-5-5",
-  max_tokens: 1024,
+  model: "claude-opus-5-6",
+  max_tokens: 4096,
   messages: [{ role: "user", content: "Hello" }],
 });
 // Traceloop sends a span for the call; check which attribute names your version emits

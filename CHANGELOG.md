@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- The model list and every page, template and skill file that uses it move to the models
+  current on 23 December 2026: Fable 5.2, Opus 5.6 and Sonnet 5.6; GPT-6.3 Astra and
+  GPT-6.2 Sol; Gemini Carbon, Neon and Helium. The Voyage multimodal ID is corrected to
+  `voyage-multimodal-3.5`, and example output limits leave room for always-on thinking
 - Page titles put the subject first and the site name last, and say what each page answers.
   The home page's title, share card and structured data now carry one message, and the
   glossary, about and contact pages share with their own titles
