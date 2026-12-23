@@ -2,7 +2,7 @@
 title: Tool Annotations
 searchTitle: "MCP tool annotations: hints and defaults"
 description: What readOnlyHint, destructiveHint, idempotentHint and openWorldHint mean, their default values, and why clients shouldn't trust them blindly.
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -16,7 +16,7 @@ Tool annotations are metadata hints signaling tool behavior to clients. Current 
 - Default destructiveHint: true (assume worst)
 - Hints enable smarter client behavior (auto-run safe tools, warn on destructive)
 
-Tool annotations are metadata hints that tell MCP clients about the behavioral characteristics of a tool - whether it reads or writes, whether the operation can be reversed, whether it might affect systems outside the server's own domain. Clients use these hints to decide whether to show a confirmation dialog, allow automatic retry, or warn the user before proceeding.
+Tool annotations are metadata hints that tell MCP clients about the behavioral characteristics of a tool - whether it reads or writes, whether the operation can be reversed, whether it might affect systems outside the server's own domain. A client can use these hints to decide whether to show a confirmation dialog, allow automatic retry, or warn the user before proceeding. Many ignore them.
 
 Annotations are hints, not guarantees. A tool that declares `readOnlyHint: true` might still write to a log file. Clients that come from unverified servers must treat annotations as untrusted information. For verified, trusted servers, annotations enable smarter client behavior, but they never replace server-side auth, tenant checks, scope checks, or confirmation gates.
 
@@ -53,7 +53,7 @@ server.registerTool(
 Signals that a tool that is not read-only may make destructive updates to its environment, as opposed to only additive ones. It is not limited to permanent deletion. `destructiveHint` and `idempotentHint` only have meaning when `readOnlyHint` is `false`.
 
 - **Default:** `true` - clients assume the worst if you do not say otherwise
-- **Client effect:** Clients typically show a confirmation dialog before executing a tool with `destructiveHint: true`
+- **Client effect:** Some clients ask for confirmation before running the tool, but most don't by default. Of [41 popular open-source MCP hosts and SDKs](https://arxiv.org/abs/2611.02527) studied in November 2026, 32 had no approval step switched on. Enforce the confirmation in your server
 
 ```typescript
 server.registerTool(

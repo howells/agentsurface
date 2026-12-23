@@ -19,15 +19,25 @@ and how to match the error to server logs. Always applicable.
 
 - **0**: Bare status codes; plain-text or empty error bodies.
 - **1**: Some routes return structured errors, others don't, or shapes vary
-  (`{ error }` here, `{ message }` there). No retriable flag.
-- **2**: RFC 9457 Problem Details on every HTTP API error, plus `is_retriable`,
-  `suggestions` and a correlation ID; 429 carries `Retry-After`.
-- **3**: Level 2 plus `doc_uri`, documented `type` URIs, intent context on
-  cancellation, rate-limit headers (`RateLimit` / `RateLimit-Policy`, or legacy
-  `X-RateLimit-*`) on every response where rate limiting applies,
-  `Idempotency-Key` with `Idempotency-Replayed: true` on safe write replays,
-  CLI errors as JSON with semantic exit codes, and tool errors returned, not
-  thrown.
+  (`{ error }` here, `{ message }` there); or errors say what failed but not
+  what to do.
+- **2**: One structured shape on every error, RFC 9457 Problem Details for HTTP.
+  Each names the fix: the field, the values it accepts and a next step the
+  caller can take on the same surface. `is_retriable` says whether to repeat it;
+  429 carries `Retry-After` and names the call to repeat. Every write that isn't
+  naturally idempotent accepts `Idempotency-Key`.
+- **3**: Level 2 plus a lookup that shows whether a write took effect, named in
+  the error when the outcome is unknown; replays marked
+  `Idempotency-Replayed: true` and conflicting keys refused; tool errors
+  returned, not thrown; CLI errors as JSON; a trace ID; a documented page per
+  `type`; rate-limit headers (`RateLimit` / `RateLimit-Policy`, or legacy
+  `X-RateLimit-*`) where rate limiting applies.
+
+Not scored: intent context on cancellation, distinct CLI exit codes. This is the
+best supported dimension, so its findings usually come first in a plan: exact
+fixes added 37-40 points on two Claude models (arXiv 2606.05037), a callable next
+step recovered 88% of rate-limited tasks against 6% (2609.35381), and a key on
+every write cut duplicates from 28% to 4% (2609.29095).
 
 HTML pages for people and JSON-RPC protocol errors are outside this rule; MCP
 tool errors are covered under CLI and tool errors below.
@@ -156,6 +166,9 @@ properties, so an unscoped response cache is not a smaller version of this.
   `retry_after_ms`. A retry budget and a circuit breaker so many agents don't
   stampede a recovering service.
 - Out of budget: check the status endpoint before escalating.
+- Offer a lookup that returns the record itself, found by a value the agent
+  already has (its reference or the idempotency key), never only a count. Agents
+  often add a key only on the retry, which is too late (arXiv 2612.22975).
 - After a timeout on a mutation, check the resource (or replay with the same
   key) before sending anything new. Fixing a non-retriable request is a new
   operation with a new key.
@@ -198,7 +211,7 @@ Extend the project's existing error handler; one handler owns the shape.
    no message or stack from the thrown error.
 3. **Rate-limit headers** on every response. Done when a 200 and a 429 both
    carry them and the 429 has `Retry-After` and `retry_after_ms`.
-4. **Idempotency** on each non-idempotent mutation, releasing the key only for
+4. **Idempotency and a lookup** on each non-idempotent mutation, releasing the key only for
    failures that certainly had no effect. Done when a test shows replay, `409`
    in flight, `422` on a changed body, and two principals using one key
    without collision.

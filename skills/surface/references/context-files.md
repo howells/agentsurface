@@ -25,6 +25,10 @@ alone can score 3. Always applicable: a project with none scores 0.
   defer to it rather than restate it. Nested files where the repo needs them.
   Clearly maintained from real friction.
 
+The evidence is mixed: two studies found no clear effect on whether agents finish
+a task (arXiv 2602.11988, 2607.27250). A short file is cheap, so keep it, but rank
+its findings below errors, schemas and retry safety.
+
 Two length numbers, two jobs: under 370 lines is the audit tolerance for a file
 you didn't write; about 150 lines (300 at most) is the target for a file you
 generate. A 340-line file passes, but don't write one.

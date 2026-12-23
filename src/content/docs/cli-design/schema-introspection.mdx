@@ -215,7 +215,7 @@ async function getCommandSchema(command: string): Promise<CommandSchema> {
 }
 ```
 
-Live schemas surface new fields immediately when the API adds them, without requiring a CLI release. Agents can use new fields in raw payloads (see [Raw Payload Input](./raw-payload-input)) even before the CLI adds convenience flags for them.
+Live schemas surface new fields immediately when the API adds them, without requiring a CLI release. Agents can use new fields in JSON input (see [Flags and JSON input](./raw-payload-input)) even before the CLI adds convenience flags for them.
 
 ## Including Scopes, Enums, and Nested Types
 
@@ -315,7 +315,7 @@ This axis is part of the [Agent DX CLI Scale](./cli-scale).
 
 ## Related Pages
 
-- [Raw Payload Input](./raw-payload-input) - using the schema to construct payloads directly
+- [Flags and JSON input](./raw-payload-input) - using the schema to build JSON input
 - [Agent Knowledge Packaging](./agent-knowledge-packaging) - Agent Skills and context file conventions
 - [Agent Skills](/docs/discovery/agent-skills) - portable skill folder format
 - [The Agent DX CLI Scale](./cli-scale) - full scoring framework

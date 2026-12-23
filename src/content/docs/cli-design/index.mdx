@@ -195,7 +195,7 @@ We [tried this guide on two agents](/docs/cli-design/agent-test), with 120 runs 
 
 - [Command structure](/docs/cli-design/command-structure) - Name commands so an agent can predict them.
 - [Machine-readable output](/docs/cli-design/machine-readable-output) - Return JSON and keep progress messages out of it.
-- [Raw payload input](/docs/cli-design/raw-payload-input) - Accept the API's own JSON from a flag or stdin.
+- [Flags and JSON input](/docs/cli-design/raw-payload-input) - Keep flags as the main way in, and take JSON for nested input.
 - [Schema introspection](/docs/cli-design/schema-introspection) - Let agents ask for commands, flags and types.
 - [Context window discipline](/docs/cli-design/context-window-discipline) - Keep help, logs and results small.
 - [Input hardening](/docs/cli-design/input-hardening) - Refuse invented IDs and unsafe paths.

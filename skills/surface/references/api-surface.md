@@ -18,21 +18,26 @@ from and call correctly.
 
 - **0**: Endpoints but no machine-readable spec (no OpenAPI, Swagger or GraphQL
   schema).
-- **1**: A spec with human-oriented descriptions ("Gets the data"),
-  operationIds missing on >30% of operations, no examples, nested parameters.
-- **2**: Descriptions say when to use the operation, what to use instead and
-  its prerequisites; operationId on every operation; exhaustive enums; examples
-  on parameters; flat parameter structures; isolated test mode / sandbox or
-  HTTP dry-run documented for mutating surfaces where real money, messages or
+- **1**: A spec that's hard to call from: vague descriptions ("Gets the data"),
+  operationIds missing on >30% of operations, or allowed values, limits and
+  required fields that appear only in prose or examples.
+- **2**: Every rule the server enforces is in the schema (complete enums,
+  formats, limits, `required`); operationId on every operation; short
+  descriptions of what it does and when to use it; isolated test mode / sandbox
+  or HTTP dry-run documented for mutating surfaces where real money, messages or
   customer state are affected.
-- **3**: Arazzo workflows for multi-step tasks, agent extensions that a
-  generator or gateway actually maps, an MCP server generated or curated from the
-  spec, documented signed webhooks or event streams (OpenAPI `webhooks`,
-  Standard Webhooks, CDC/PubSub) where state changes matter to subscribing
-  agents, durable long-running job contracts (idempotent creation, status URL
-  with `Retry-After`, cancellation, completion event, partial-failure schema)
-  where work outlives a request, and descriptions under roughly 200 tokens per
-  operation (a house heuristic).
+- **3**: Level 2 plus success and error responses described by schema and
+  matched by real responses; documented signed webhooks or event streams
+  (OpenAPI `webhooks`, Standard Webhooks, CDC/PubSub) where state changes matter
+  to subscribing agents; durable long-running job contracts (idempotent
+  creation, status URL with `Retry-After`, cancellation, completion event,
+  partial-failure schema) where work outlives a request.
+
+Not scored: Arazzo, agent extensions, an MCP server generated from the spec,
+examples on every parameter, flat bodies, `verb_noun` names, description length.
+The strongest evidence here is for allowed values: when prose only gave examples
+of them, models failed 88 of 88 calls; with an `enum` that failure went to 0 of 89
+(arXiv 2609.00035).
 
 N/A when there is no HTTP API.
 
@@ -43,10 +48,10 @@ N/A when there is no HTTP API.
   parse each hit.
 - Count operationIds, examples and enums from the parsed spec with `$ref`s and
   split files resolved. Line greps miss unquoted YAML keys.
-- Sample five descriptions for "use when" and "do not use" content.
+- Sample five operations: compare the values and limits the handler rejects with
+  what the schema declares, and check each description says when to use it.
 - With no spec, derive the surface from routes (`app/**/route.ts`,
   `router.get(`, `@app.get(`, `@Get(`, `HandleFunc`) and score 0.
-- Arazzo: `*.arazzo.yaml|json`.
 - For collections, jobs and bulk operations: idempotent job creation, stable
   job/event IDs, monotonic versions, cancellation vs completion race behavior,
   post-revocation reauthorization, continuation, limits, per-item partial
@@ -91,7 +96,8 @@ explanation are a finding.
 four or fewer required parameters where the operation allows, about ten in
 total; separate endpoints over one endpoint whose behaviour depends on
 parameter combinations; `oneOf`/`anyOf` avoided in inputs. Every parameter has
-a description, an example, and a format or enum where one applies. Paginated
+a format, limit or enum where the server enforces one, and a description where
+the name leaves doubt. Paginated
 responses carry `has_more` or a total.
 
 **Errors per operation.** Declare the statuses each operation can return, with
@@ -159,11 +165,11 @@ Edit the project's existing spec; with none, derive one from the routes.
    project's validator.
 2. **operationIds and descriptions** on every operation, in the house form.
    Released operationIds keep their names.
-3. **Parameters and enums**: descriptions, examples, formats, closed sets as
-   enums with a meaning per value.
+3. **Parameters and enums**: every closed set as an enum with a meaning per
+   value, plus the formats and limits the server enforces.
 4. **Errors and idempotency** per operation.
-5. **Arazzo workflow** for each multi-step task agents perform, every step
-   with `successCriteria`.
+5. **Arazzo workflow** only where a client in scope runs them, every step with
+   `successCriteria`.
 6. **Extensions and generated MCP tools** only where a generator or gateway in
    the project reads them; inspect the generated tools.
 

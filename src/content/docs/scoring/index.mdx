@@ -2,7 +2,7 @@
 title: Scoring Framework
 searchTitle: "Agent readiness score: 10 things to measure"
 description: Measure and track your codebase's agent-readiness across 10 dimensions
-lastVerified: 2026-12-01
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -10,12 +10,20 @@ lastVerified: 2026-12-01
 Quantifies agent-readiness on a 0–30 scaled spectrum across 10 concrete dimensions: API, CLI, MCP, Discovery, Auth, Error Handling, Tool Design, Context Files, Testing, and Retrievability. Each dimension scores 0–3 (Not Implemented → Excellent), then the applicable total is scaled to 30. Provides a baseline score, identifies gaps, and tracks progress as you modernize. Scale: 0–7 (Human-only) to 23–30 (Agent-first).
 
 - 0 = Not implemented (blocker)
-- 1 = Basic (weak, human-oriented)
-- 2 = Good (agent-ready, most use cases work)
-- 3 = Excellent (production, resilient, cross-framework)
+- 1 = Basic (exists, with gaps that trip agents up)
+- 2 = Good (the best supported practices are in place)
+- 3 = Excellent (level 2, plus safety, verification and lifecycle)
 - N/A = Genuinely inapplicable (rare)
 
 Agent-readiness is a spectrum. The scoring framework quantifies it across 10 concrete dimensions, giving you a measurement today, a clear view of gaps, and a way to track progress.
+
+## What a Score Can Tell You
+
+A score counts how many of these practices a product follows. **Nobody has shown that a higher score means agents do better work**, and that includes us. In [our own test](/docs/cli-design/agent-test), agents finished every task on an ordinary CLI as well as on one built to this guide.
+
+So use the score to find gaps, not to prove a result. Points go first to changes with [evidence behind them](/docs/evidence), and each dimension in the [rubric](/docs/scoring/rubric) says how strong that evidence is. All ten dimensions count equally, which is a simple choice rather than a finding. To learn whether a change helped, [test real tasks](/docs/testing) with and without it.
+
+The rubric changed on 23 December 2026. Don't compare a score from before that date with a later one; score the older version again.
 
 ## Why Score?
 
@@ -32,25 +40,25 @@ Use a public scan to catch deployment reality: blocked crawlers, missing discove
 Each dimension scores from 0 to 3:
 
 - **0 (Not implemented)** - Feature missing or unsuitable for agents. This dimension is a blocker.
-- **1 (Basic)** - Feature exists but weak. Human-oriented; terse; missing context agents need. Agents can use it with heavy prompting.
-- **2 (Good)** - Solid implementation. Agent-oriented descriptions, structured data, clear examples. Most agent use cases work.
-- **3 (Excellent)** - Production-ready for agents. Optimized for token efficiency, cross-framework, resilient error handling, advanced patterns (OAuth, MCP Tasks, delegation). Agents perform reliably with minimal prompt engineering.
+- **1 (Basic)** - Feature exists but has gaps. Rules live only in prose, errors don't say what to do, or behaviour differs from one place to the next.
+- **2 (Good)** - The best supported practices are in place: rules in the schema, errors that name the fix, safe retries and a small set of tools.
+- **3 (Excellent)** - Level 2, plus what production use needs: enforced confirmation, verified behaviour, and clear lifecycles for jobs, credentials and data.
 
 ## The 10 Dimensions
 
-**1. API Surface** - How well your HTTP API is described for agent tool generation and subscriptions. OpenAPI quality, operationIds, agent-oriented descriptions, Arazzo workflow support, and documented signed webhooks or event streams.
+**1. API Surface** - How well your HTTP API is described for agent tool generation and subscriptions. Whether the schema holds every rule the server enforces, operationIds, clear descriptions, matching responses, and documented signed webhooks or event streams.
 
-**2. CLI Design** - How well your CLI tool works with agent automation. JSON output, exit codes, schema introspection, input hardening (path traversal defense), SKILL.md packaging.
+**2. CLI Design** - How well your CLI tool works with agent automation. Dry runs and confirmation, input without prompts, JSON output and errors, input validation, small results, and a command reference agents can load.
 
-**3. MCP Server** - Whether and how well you expose an MCP server. Tool count, annotations, resources, RFC 9728 protected-resource metadata, pagination, testing with InMemoryTransport.
+**3. MCP Server** - Whether and how well you expose an MCP server. Clear tools, a short tool list, return types, errors that name a next step, confirmation enforced by the server, RFC 9728 protected-resource metadata, pagination, testing with InMemoryTransport.
 
-**4. Discovery & AEO** - How discoverable, readable, governable, and callable your project is by agents. OpenAPI/API Catalog, MCP Server Cards, Agent Skills indexes, structured feeds, JSON-LD schema, Markdown content negotiation, robots.txt, Content Signals, OAuth metadata, Web Bot Auth, and optional commerce protocols (`llms.txt` is optional for developer docs and never required for a top score).
+**4. Discovery & AEO** - How easily agents can find, read and call your project. Crawl policy, sitemap, readable and accessible pages, Markdown versions, and links to the API, feeds, MCP server or Agent Skills you publish. JSON-LD and `llms.txt` are optional and never scored.
 
 **5. Authentication** - Whether clients can obtain and use credentials appropriate to the acting identity. Authorization Code with PKCE for user delegation, Client Credentials for service-owned M2M, scoped and time-bounded tokens, verified discovery and revocation.
 
-**6. Error Handling** - Whether errors give agents enough information to recover. RFC 9457 Problem Details, is_retriable, suggestions array, trace_id, doc_uri, semantic exit codes.
+**6. Error Handling** - Whether errors give agents enough information to recover. One consistent shape (RFC 9457 for HTTP), the exact fix, a next step the caller can take, idempotency keys, and a way to look up whether a write happened.
 
-**7. Tool Design** - Quality of tool definitions across any framework (MCP, AI SDK, LangChain). Descriptions as prompts ("when to use" and "do not use for"), typed schemas, toModelOutput, cross-framework portability.
+**7. Tool Design** - Quality of tool definitions across any framework (MCP, AI SDK, LangChain). A clear purpose for each tool, allowed values in the schema, a small active set, described return values, trimmed output, and confirmation for actions that can't be undone.
 
 **8. Context Files** - Quality of agent context files for AI coding assistants. A curated AGENTS.md as the baseline, with tool-specific overlays (CLAUDE.md, .cursor/rules) added only where a tool needs something different. Hand-curated, commands first, permission boundaries, progressive disclosure.
 
@@ -112,14 +120,14 @@ Scores without evidence are guesses. Guesses drift high due to optimism bias. Al
 
 ## Overall Rating
 
-Once all applicable dimensions are scored, the total is scaled to 0–30 and mapped to a human-readable rating:
+Once all applicable dimensions are scored, the total is scaled to 0–30 and mapped to a human-readable rating. The names describe how much of the rubric is covered, not how well agents perform:
 
-| Total | Rating             | Meaning                                                            |
-| ----- | ------------------ | ------------------------------------------------------------------ |
-| 0–7   | **Human-only**     | Built for humans. Agents will struggle.                            |
-| 8–14  | **Agent-tolerant** | Usable with heavy prompt engineering. Requires context injections. |
-| 15–22 | **Agent-ready**    | Solid agent support. Most use cases work reliably. Few gaps.       |
-| 23–30 | **Agent-first**    | Purpose-built for agents. Best in class. Minimal friction.         |
+| Total | Rating             | Meaning                                           |
+| ----- | ------------------ | ------------------------------------------------- |
+| 0–7   | **Human-only**     | Few of these practices are in place.              |
+| 8–14  | **Agent-tolerant** | Some are in place, with gaps in most areas.       |
+| 15–22 | **Agent-ready**    | The best supported practices are mostly in place. |
+| 23–30 | **Agent-first**    | Nearly all of them are in place and verified.     |
 
 ## What's Next
 

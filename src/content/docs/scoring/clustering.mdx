@@ -2,12 +2,12 @@
 title: Clustering Findings
 searchTitle: Turning agent readiness findings into work
 description: Organizing findings into actionable work clusters
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
 
-Organize findings by user-visible problem solved ("what you'd fix together"), not by category or dimension. Cluster name answers: "What would I fix together, and why?" Each cluster includes rationale, 1-2 sentence description of approach, table of findings (severity, file, issue, dimension), and dependencies on other clusters. Category-based grouping (API findings, MCP findings) hides dependencies; action-based clustering (Agent tool discoverability: weak API + no MCP + no llms.txt) reveals work relationships and priorities.
+Organize findings by user-visible problem solved ("what you'd fix together"), not by category or dimension. Cluster name answers: "What would I fix together, and why?" Each cluster includes rationale, 1-2 sentence description of approach, table of findings (severity, file, issue, dimension), and dependencies on other clusters. Category-based grouping (API findings, MCP findings) hides dependencies; action-based clustering (Agent tool discoverability: weak API + no MCP + API spec not linked from the site) reveals work relationships and priorities.
 
 ```
 Bad: "API findings" (3), "MCP findings" (2)
@@ -34,7 +34,7 @@ Bad clustering:
 Good clustering:
 
 ```
-"Agent tool discoverability" (3 findings: weak API descriptions + no MCP + missing llms.txt)
+"Agent tool discoverability" (3 findings: weak API descriptions + no MCP + API spec not linked from the site)
 ```
 
 The cluster name answers: "What would I fix together, and why?"
@@ -69,9 +69,9 @@ Finding 2: MCP Server
   Impact: MCP Server 0/3 → 2/3
 
 Finding 3: Discovery & AEO
-  Issue: llms.txt — missing from web root
-  Why: Agent crawlers use llms.txt to discover project scope. Without it, agents struggle to find what's available.
-  Fix: Create llms.txt at root with sections: API, CLI, Tools. Link to AGENTS.md and API docs.
+  Issue: docs/api/openapi.yaml — the spec exists, but no public page links to it
+  Why: An agent that starts from the website can't find the spec without guessing its URL.
+  Fix: Publish the spec at a stable URL and link it from the API docs.
   Impact: Discovery 1/3 → 2/3
 ```
 
@@ -82,7 +82,7 @@ CLUSTER: Agent Tool Discoverability
 
 Rationale:
 Agents can't reliably find and understand your tools because descriptions are terse,
-no MCP server exists, and discovery files are minimal. Fixing all three enables agents
+no MCP server exists, and nothing public links to the API spec. Fixing all three enables agents
 to discover and correctly invoke your tools.
 
 Findings:
@@ -91,11 +91,11 @@ Findings:
 |----------|--------------|--------------------------------|-------------------------------------------|------------|
 | High     | Tool Design  | Descriptions `` `<10` `` words         | Expand with context & examples            | 1/3 → 2/3  |
 | Critical | MCP Server   | No MCP server exists           | Implement MCP server               | 0/3 → 2/3  |
-| Medium   | Discovery    | No llms.txt at root            | Create llms.txt with categorized links    | 1/3 → 2/3  |
+| Medium   | Discovery    | API spec isn't linked publicly | Publish it at a stable URL and link it    | 1/3 → 2/3  |
 
 Suggested Approach:
-Start with tool descriptions (1 hour). Add MCP server (4 hours). Create llms.txt
-(30 min). This cluster improves discoverability across three dimensions.
+Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish and link
+the API spec (30 min). This cluster improves discoverability across three dimensions.
 
 Dependencies:
 None. This cluster can be tackled independently.
@@ -128,7 +128,7 @@ When organizing findings into clusters:
 
 **Cluster name:** Agent discovery and context
 
-**Findings:** Weak API descriptions + no MCP + missing llms.txt + no AGENTS.md + no JSON-LD
+**Findings:** Weak API descriptions + no MCP + no public link to the API spec + no AGENTS.md
 
 **Outcome:** Agents can find and understand your project
 
@@ -140,9 +140,9 @@ When organizing findings into clusters:
 
 **Cluster name:** Error recovery for agents
 
-**Findings:** No RFC 9457 + missing is_retriable + no suggestions array + no error tests
+**Findings:** Errors don't name the fix + no safe way to retry a write + no error tests
 
-**Outcome:** Agents can recover from transient failures
+**Outcome:** Agents can correct a mistake, or retry without repeating the effect
 
 **Effort:** Medium (3–5 hours)
 
@@ -164,7 +164,7 @@ When organizing findings into clusters:
 
 **Cluster name:** Tool quality and consistency
 
-**Findings:** Weak tool descriptions + no schemas + no toModelOutput + inconsistent naming
+**Findings:** Unclear tool descriptions + allowed values missing from schemas + too many tools loaded at once
 
 **Outcome:** Agents select and invoke tools correctly
 
@@ -176,13 +176,13 @@ When organizing findings into clusters:
 
 **Cluster name:** Agent-oriented context and docs
 
-**Findings:** No AGENTS.md + missing context boundaries + no llms.txt
+**Findings:** No AGENTS.md + commands out of date + missing permission boundaries
 
 **Outcome:** AI assistants (Claude, Cursor, GitHub Copilot) can work on the project
 
 **Effort:** Low (2–3 hours)
 
-**Impact:** +1 to +2 on Context Files and Discovery
+**Impact:** +1 to +2 on Context Files
 
 ## Clustering Worked Example: From Audit to Plan
 
@@ -205,17 +205,16 @@ Raw 5 of 24 applicable points scales to 6/30.
 
 ### Raw Findings (Unordered)
 
-- API descriptions lack "use when" context
+- API descriptions don't say when to use an operation, and allowed values are only in prose
 - No MCP server
-- No llms.txt
+- API spec not linked from any public page
 - AGENTS.md is auto-generated
 - API keys with no scope limits
 - No OAuth 2.1
 - Error responses are plain HTTP status
 - Tool descriptions are `<10` words
-- No tool naming convention (verb_noun)
-- No RFC 9457 Problem Details
-- No is_retriable on errors
+- Errors don't say how to fix the problem or whether retrying is safe
+- No idempotency keys on writes
 - No agent-specific tests
 - No error recovery tests
 
@@ -224,9 +223,9 @@ Raw 5 of 24 applicable points scales to 6/30.
 **Cluster 1: Agent tool discoverability**
 
 - Tool descriptions (↑Tool Design 1→2)
-- API descriptions (↑API Surface 1→2)
+- API descriptions and allowed values (↑API Surface 1→2)
 - MCP server (↑MCP Server 0→2)
-- llms.txt (↑Discovery 1→2)
+- Public link to the API spec (↑Discovery 1→2)
 - Effort: 6.5 hours | Impact: +4 dimensions | Ratio: Excellent
 
 **Cluster 2: Machine-readable auth**
@@ -237,8 +236,8 @@ Raw 5 of 24 applicable points scales to 6/30.
 
 **Cluster 3: Error recovery**
 
-- RFC 9457 Problem Details (↑Error Handling 0→2)
-- is_retriable field (↑Error Handling 0→2)
+- One error shape that names the fix and says whether to retry (↑Error Handling 0→2)
+- Idempotency keys on writes (↑Error Handling 0→2)
 - Error recovery tests (↑Testing 0→1)
 - Effort: 3 hours | Impact: +2 dimensions | Ratio: Excellent
 
@@ -256,7 +255,7 @@ PHASE 1: Agent tool discoverability (Week 1, 6.5 hours)
 ├─ Task 1.1: Expand tool descriptions with context [1h]
 ├─ Task 1.2: Enhance API descriptions in OpenAPI [2h]
 ├─ Task 1.3: Create MCP server [3h]
-└─ Task 1.4: Write llms.txt [0.5h]
+└─ Task 1.4: Publish and link the API spec [0.5h]
 
 PHASE 2: Machine-readable auth (Week 1, 5 hours)
 ├─ Task 2.1: Implement OAuth 2.1 Client Credentials [2h]
@@ -264,7 +263,7 @@ PHASE 2: Machine-readable auth (Week 1, 5 hours)
 ├─ Task 2.3: Test renewal, revocation, wrong-resource rejection [1h]
 
 PHASE 3: Error recovery (Week 2, 3 hours)
-├─ Task 3.1: Refactor to RFC 9457 format [1.5h]
+├─ Task 3.1: One error shape, idempotency keys [1.5h]
 ├─ Task 3.2: Write error recovery tests [1.5h]
 
 PHASE 4: Context & conventions (Week 2, 2 hours)
@@ -313,7 +312,7 @@ Example:
 
 ```
 Cluster: Agent tool discoverability
-References: api-surface (API descriptions) + mcp-servers (MCP) + discovery-aeo (llms.txt)
+References: api-surface (API descriptions) + mcp-servers (MCP) + discovery-aeo (public API spec)
 Effort estimate: 6 hours
 ```
 
@@ -345,7 +344,7 @@ These should be separate clusters so you can tackle the easy win first.
 
 **Anti-pattern 3: Ignoring dependencies**
 
-Bad: Start with "Arazzo multi-step workflows" before "Basic tool descriptions"
+Bad: Start with "Generated MCP server" before "Basic API descriptions"
 
 This creates frustration. Dependencies prevent parallel work and waste effort.
 

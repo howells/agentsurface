@@ -1,23 +1,29 @@
 ---
-title: Raw Payload Input
-searchTitle: JSON payload input for agent-friendly CLIs
-description: Why agents get bespoke flags wrong, and how to accept the API's own JSON through --payload or stdin alongside flags for people.
-lastVerified: 2026-10-29
+title: Flags and JSON input
+searchTitle: Flags or JSON input for agent-friendly CLIs?
+description: Why named flags should stay the main way agents call your CLI, when to accept JSON from a file or stdin as well, and how to combine the two.
+lastVerified: 2026-12-23
 ---
 
 ## Summary
 
-API-wrapping CLIs typically force agents to translate rich JSON payloads into bespoke flags, which is lossy and error-prone. Raw payload input lets agents pass JSON directly that maps to the underlying API schema, using the API documentation as the CLI documentation. This eliminates translation overhead and prevents information loss from flag constraints.
+Give every value a named flag, and keep flags as the main way in. Accept JSON from a file or stdin as an extra, for deeply nested or generated input. Don't replace flags with JSON to please agents: in the one test we found, that made results worse.
 
-- Accept --json or stdin input that maps directly to API schema
-- Allow agents to use API schema as CLI documentation without translation
-- Combine raw payload support with convenience flags for human users
-- Support both approaches: --json for agents, flags for humans
-- Validate raw payloads with same rigor as flag-based input
+- Every value a command needs can be set with a flag, with no prompt
+- Flag names match the API's field names where they can
+- JSON from a file or stdin is an option, using the API's own field names
+- Prefer a file or stdin to JSON typed on the command line, where quoting can break it
+- JSON input gets the same checks as flags
 
-Every CLI that wraps an API faces the translation problem: the underlying API accepts a rich JSON payload, but the CLI exposes it through bespoke flags that map - imperfectly - to that payload. Humans work around the mismatch; agents propagate it into wrong invocations.
+## What the evidence says
 
-## The Translation Problem
+Microsoft gave [five models the same job](https://developer.microsoft.com/blog/dont-rewrite-your-cli-for-agents/) on two versions of an invented CLI: fill in more than 30 values, some of them nested. One version took flags and the other took `--json`. With flags, every model was right five times out of five. With JSON, three models still were, one managed 3 of 5 and one 2 of 5, and every model cost 4 to 11 times as much.
+
+Most of the extra cost came from retries after PowerShell mangled the quotes. For the one model also tried in Bash, the difference in cost fell from 9 times to 1.5.
+
+It's a small test: one scenario, five runs per model, and only JSON typed on the command line. It doesn't tell you how JSON from a file or stdin would do.
+
+## Where flags get awkward
 
 Consider an API that creates a DNS record:
 
@@ -50,42 +56,42 @@ mytool dns create \
   --tag primary
 ```
 
-This translation introduces several failure modes for agents:
+Some of this is hard for an agent to guess, so spell it out in `--help`:
 
 - **Flag naming diverges from the API.** The agent read the API docs or a previous response and knows the field is `proxied`. The flag is `--no-proxied`. The agent either guesses wrong or falls back to the API directly.
 - **Arrays require repeated flags.** `--tag mail --tag primary` is a CLI convention, not visible from the API schema. The agent may try `--tags mail,primary` or `--tags '["mail","primary"]'` and get an error.
 - **Boolean flags lose their shape.** `--no-proxied` is a common CLI convention that the agent has no guarantee of. Some CLIs use `--proxied=false`, others `--no-proxied`, others `--proxied false`.
-- **New API fields require CLI updates.** When the API adds a field, the CLI must add a corresponding flag before agents can use it. Zero-day feature access is impossible.
+- **New API fields require CLI updates.** When the API adds a field, the CLI must add a corresponding flag before agents can use it. Until then, JSON input is the only way to set it.
 
-## Raw Payload as First-Class Input
+## Accept JSON as well
 
-The fix is to accept the raw API payload directly, alongside the convenience flags:
+For input like this, take the API's own JSON alongside the flags:
 
 ```bash
-# Convenience flags (still valid, still useful)
+# Flags: the main way in
 mytool dns create --type MX --name @ --content mail.example.com --priority 10
 
-# Raw payload via flag
-mytool dns create --payload '{"type":"MX","name":"@","content":"mail.example.com","priority":10,"ttl":3600}'
-
-# Raw payload via stdin
-echo '{"type":"MX","name":"@","content":"mail.example.com","priority":10}' | mytool dns create
-
-# Raw payload from file
+# JSON from a file, with no shell quoting to go wrong
 mytool dns create < record.json
+
+# JSON from another command
+mytool dns template MX --domain example.com | mytool dns create
+
+# JSON on the command line works, but quoting differs between shells
+mytool dns create --payload '{"type":"MX","name":"@","content":"mail.example.com","priority":10,"ttl":3600}'
 ```
 
-All three forms pass the JSON body directly to the underlying API call with no field translation. The agent can use the API schema - which it likely already has from the OpenAPI spec or a previous schema introspection - as its documentation.
+The last three pass the JSON body directly to the underlying API call with no field translation. The agent can use the API schema - which it likely already has from the OpenAPI spec or a previous schema introspection - as its documentation.
 
 The `mytool` commands here are illustrations. For a shipped example, the Stripe CLI's `stripe tools` plugin (public preview, CLI 1.43.5 or later) accepts `--body <json>` as an alternative to named flags, with named flags overriding values in the body, as recommended below. It covers only that plugin's supported account operations, not every Stripe API call ([Stripe CLI reference](https://docs.stripe.com/cli), observed 2026-10-29).
 
-## Zero Translation Loss
+## Match the API
 
-The goal is for the agent to be able to read the API reference and use the CLI without needing to learn a separate flag vocabulary. This means:
+If you accept JSON, make it the same JSON the API takes, so its reference doubles as your documentation:
 
 1. **Field names in the payload match field names in the API schema exactly.** No renaming, no aliasing.
 2. **The entire API schema is accepted.** Including fields that have no corresponding convenience flag.
-3. **Payload input bypasses flag validation.** If the API accepts it, the CLI forwards it. Validation happens at the API layer, and errors are returned in structured form.
+3. **Fields the CLI doesn't know are passed through.** If the API has added a field since your last release, forward it and let the API check it. Fields the CLI does know get the same checks as their flags.
 
 ```typescript
 async function createDNSRecord(flags: Flags, stdin: Readable) {
@@ -208,23 +214,22 @@ Do not silently coerce types. If the agent passed `"priority": "10"` as a string
 
 This axis is part of the [Agent DX CLI Scale](./cli-scale).
 
-| Score | Criteria                                                                                                                              |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | Only bespoke flags. No way to pass structured input.                                                                                  |
-| 1     | Accepts `--json` or stdin JSON for some commands, but most require flags.                                                             |
-| 2     | All mutating commands accept a raw JSON payload that maps directly to the underlying API schema.                                      |
-| 3     | Raw payload is first-class alongside convenience flags. The agent can use the API schema as documentation with zero translation loss. |
+| Score | Criteria                                                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| 0     | Some values can only be given at an interactive prompt.                                                         |
+| 1     | Most values have a flag, but some commands still prompt or need a config file.                                  |
+| 2     | Every value on every command can be set with a named flag, listed in `--help` with its type and allowed values. |
+| 3     | Level 2, plus JSON from a file or stdin for nested input, using the API's own field names.                      |
 
 ## Checklist
 
-- [ ] Every mutating command accepts `` `--payload <json>` `` or equivalent
-- [ ] Every mutating command accepts JSON from stdin when stdin (fd 0) is not a TTY
-- [ ] `-` is accepted as an explicit stdin marker
-- [ ] Payload field names match the underlying API schema exactly, with no renaming
-- [ ] All API fields are accepted in the payload, including those without convenience flag equivalents
-- [ ] Flag precedence over payload is documented and consistent across commands
-- [ ] Invalid JSON in `--payload` or stdin returns a structured error with code 2 (usage error)
-- [ ] Type mismatches in payload fields return per-field structured errors, not silent coercion
+- [ ] Every value can be set with a named flag, and no command prompts when its flags are given
+- [ ] `--help` lists each flag's type and allowed values, and shows how to pass lists and booleans
+- [ ] Commands with nested input also accept JSON from stdin, with `-` as an explicit marker
+- [ ] JSON field names match the API exactly, including fields that have no flag
+- [ ] The rule for which wins, flags or JSON, is documented and the same on every command
+- [ ] Invalid JSON returns a structured error with code 2 (usage error)
+- [ ] A value of the wrong type returns an error naming the field, and is never silently converted
 
 ## Related Pages
 

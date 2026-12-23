@@ -18,24 +18,27 @@ the open web.
 ## Rubric
 
 - **0**: No public machine-readable entry point for the capabilities the site
-  exposes (no OpenAPI/API Catalog, structured feeds, structured data, MCP or
-  Agent Skills metadata), or `robots.txt` blocks intended retrieval bots or
-  hides public docs.
+  exposes (no OpenAPI/API Catalog, structured feeds, MCP or Agent Skills
+  metadata), or `robots.txt` blocks intended retrieval bots or hides public
+  docs.
 - **1**: Bare public discovery only: a sitemap or `robots.txt` exists, but no
-  structured data, no stable OpenAPI/feed/skill links, and no Markdown response
-  path.
+  stable OpenAPI/feed/skill links, or key pages are empty without scripts.
 - **2**: Crawlable docs and real capability links: `robots.txt` allows intended
-  retrieval bots and names the sitemap with accurate `lastmod`; JSON-LD on key
-  pages; stable, linked OpenAPI spec, structured feeds, documented CLI/package
-  entry points, or Agent Skills where the product ships them. Missing
-  `llms.txt` is never a penalty.
+  retrieval bots and names the sitemap with accurate `lastmod`; key pages carry
+  their content in the HTML, with labelled controls and described images;
+  stable, linked OpenAPI spec, structured feeds, documented CLI/package entry
+  points, or Agent Skills where the product ships them.
 - **3**: Every applicable artifact is semantically valid and live-verified:
-  Markdown negotiation or `.md` twins for public docs, a Content-Signal policy
-  consistent with `robots.txt`, and the applicable API Catalog (RFC 9727), MCP
-  Server Card, Agent Skills index, OAuth metadata, Web Bot Auth, WebMCP or
-  commerce feeds parse, link to real content and advertise working capabilities.
-  `llms.txt` and `llms-full.txt` are optional conveniences for developer docs
-  and are never required to reach 2 or 3.
+  Markdown negotiation or `.md` twins that match the page for public docs, and
+  the applicable API Catalog (RFC 9727), MCP Server Card, Agent Skills index,
+  OAuth metadata, Web Bot Auth, WebMCP or commerce feeds parse, link to real
+  content and advertise working capabilities. Any Content Signals agree with
+  `robots.txt`.
+
+Not scored: JSON-LD, `llms.txt`, `llms-full.txt`, Content Signals, RSL. Never
+report a missing one as a finding. JSON-LD that contradicts the visible page is a
+defect. Adding JSON-LD had no clear effect on AI citations across 1,885 pages
+(Ahrefs, May 2026).
 
 N/A when there is no web presence (a pure library or CLI). Judge its repo-local
 context files and package metadata instead.

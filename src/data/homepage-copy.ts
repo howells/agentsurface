@@ -24,6 +24,7 @@ export const homepageCopy = {
     heading: "Put the guide to work",
     links: [
       { href: "/docs/scoring/product-journeys", label: "Evaluate a customer task" },
+      { href: "/docs/evidence", label: "See what the evidence says" },
       { href: "/docs", label: "Browse the docs" },
       { href: "/glossary", label: "Explore the glossary" },
     ],

@@ -1,0 +1,71 @@
+---
+title: What the evidence says
+searchTitle: "What makes software easier for AI agents? The evidence"
+description: Which advice for making software work with AI agents has been tested, which has mixed results, and which is judgement, with the numbers and their limits.
+lastVerified: 2026-12-23
+---
+
+Only some of the advice in this guide has been tested. The best supported is about being exact: put the allowed values in the schema, say how to fix an error, make retries safe and show an agent fewer tools. Much of the rest is sensible practice that nobody has measured, and some popular advice has been tested and made little difference.
+
+This page sorts the main recommendations by how much we know. If you can only do a few things, start with the first table.
+
+## Supported by a test
+
+Each of these improved results in at least one study. The figures belong to that study's tasks and models, so expect a different number on yours.
+
+| Do this                                                                                                        | What happened                                                                                                                                                                                                                                   | Limits                                                                                        |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [List every allowed value in the schema](/docs/api-surface/openapi-for-agents#exhaustive-enums)                | When a description only gave examples of the values, models got them wrong [88 times out of 88](https://arxiv.org/abs/2609.00035). With the values in the schema, that failure happened in 0 of 89.                                             | Live services from 27 vendors, reached through one provider                                   |
+| [Put the exact fix in the error](/docs/error-handling/errors-for-agents)                                       | [37 to 40 points more tasks completed](https://arxiv.org/abs/2606.05037) than with an error that explained the problem in plain English, on two Claude models.                                                                                  | A pilot with 10 tasks. No significant gain on an older, smaller OpenAI model                  |
+| [Name a next step the agent can take](/docs/error-handling/errors-for-agents#name-a-step-the-agent-can-take)   | On a rate limit, [88% of tasks recovered](https://arxiv.org/abs/2609.35381) when the error named the call to repeat, against 6% for "Wait before retrying."                                                                                     | Five OpenAI models                                                                            |
+| [Accept an idempotency key on every write](/docs/error-handling/idempotency)                                   | Duplicates fell [from 28% to 4%](https://arxiv.org/abs/2609.29095).                                                                                                                                                                             | A simulated set of services with slow, unpredictable writes                                   |
+| [Let agents look up whether a write happened](/docs/error-handling/idempotency#let-agents-look-up-the-outcome) | Agents that could see the record itself [duplicated it in 0 to 7% of failed runs](https://arxiv.org/abs/2612.22975). With only a count to go on, every agent did worse.                                                                         | 30 tasks                                                                                      |
+| [Show fewer tools at once](/docs/tool-design/tool-curation)                                                    | A Claude Sonnet model picked the right tool [93% of the time](https://arxiv.org/abs/2605.24660) from a short list sized to each request, against 87% from a fixed list of five.                                                                 | Selection only, not whole tasks                                                               |
+| [Describe what each tool returns](/docs/mcp-servers/code-execution)                                            | Removing that information cut success by [23 and 40 points](https://arxiv.org/abs/2611.19123) for two of three models.                                                                                                                          | Agents that call tools by writing code                                                        |
+| [Keep skills few, short and written by people](/docs/discovery/agent-skills#keep-them-few-and-short)           | The pass rate rose [from 33.9% to 50.5%](https://arxiv.org/abs/2602.12670). Exhaustive documentation added 0.7 points.                                                                                                                          | The tasks were chosen to suit the skills                                                      |
+| [Pause before an action that can't be undone](/docs/tool-design/human-approval)                                | Damage fell by [up to 74%](https://arxiv.org/abs/2609.32616) when agents were wrongly told their work was broken.                                                                                                                               | One kind of failure                                                                           |
+| [Make pages accessible](/docs/agentic-ui/browser-agent-accessibility)                                          | On the site with the most problems, agents finished [96% of tasks](https://www.prnewswire.com/news-releases/audioeye-study-finds-up-to-68-drop-in-ai-agent-task-completion-on-inaccessible-websites-302888585.html) with fixes and 31% without. | Run by a company that sells accessibility fixes. It doesn't give an average for all six sites |
+
+We also ran [a small test of our own](/docs/cli-design/agent-test) on command-line tools. A [`--dry-run`](/docs/cli-design/safety-rails) option stopped agents starting real cancellations to see what would happen. It didn't help them finish more tasks, because they finished every one either way.
+
+## Mixed results
+
+These help in some ways and cost something in others.
+
+- **Longer tool descriptions.** Rewriting descriptions to cover everything raised success by [about 6 points](https://arxiv.org/abs/2602.14878). It also took 67% more steps, and one case in six got worse. Shorter versions often did as well, and removing the examples made no significant difference. Say clearly what the tool is for, then stop.
+- **`AGENTS.md` files.** Two studies found [no clear effect](https://arxiv.org/abs/2607.27250) on [whether agents finish the task](https://arxiv.org/abs/2602.11988). [One found](https://arxiv.org/abs/2601.20404) agents worked faster with a file, and another found they cost more to run. Keep yours short, and include only what an agent can't work out from the code.
+- **Markdown versions of pages.** They use far fewer tokens than HTML. In [one small test](https://www.stagehand.dev/blog/html-vs-markdown-vs-accessibility-tree-llm) of pages converted to Markdown, though, the model answered 80% of questions correctly from Markdown and 92% from the raw HTML. Check that nothing was lost in the conversion.
+- **Compact data formats.** Replacing JSON with a shorter format [saved up to 27% of tokens](https://arxiv.org/abs/2605.29676) and cost up to 14 points of accuracy. Plain JSON is the safer choice.
+- **A CLI or an MCP server.** [Neither wins every time](https://arxiv.org/abs/2610.34298). In [one product](https://arxiv.org/abs/2612.25155), what the agent was told about the interface affected cost more than which one it used.
+
+## Tested, with little or no benefit
+
+- **Structured data, to be cited more often.** Ahrefs followed [1,885 pages that added JSON-LD](https://ahrefs.com/blog/schema-ai-citations) and found no clear effect on how often AI systems cited them. The pages were already cited often. Other uses, such as product listings, weren't tested.
+- **`llms.txt`.** [97% of published files](https://ahrefs.com/blog/llmstxt-study/) got no requests in a month.
+- **JSON input instead of flags.** In [a small test by Microsoft](https://developer.microsoft.com/blog/dont-rewrite-your-cli-for-agents/), five models filled in more than 30 values correctly every time with flags. With JSON, two of the five made mistakes and all of them cost more, mostly because of quoting problems in PowerShell.
+
+## Standards and security
+
+Some things are worth doing whether or not they help an agent finish a task: [scoped credentials](/docs/authentication), checking permissions on the server, keeping one customer's data away from another's, and following a published specification so that other software can connect.
+
+Don't leave safety to the agent's own app. A study of [41 popular MCP hosts and SDKs](https://arxiv.org/abs/2611.02527) found that 32 have no approval step by default. Put the check in your server.
+
+## Our judgement
+
+We think these are good ideas, but we found no test of them on their own:
+
+- `verb_noun` names, and limits on the length of a description
+- a different exit code for each kind of failure
+- Arazzo workflows, OpenAPI extensions for agents and most discovery files
+- streaming results one line at a time
+- the [0 to 30 score](/docs/scoring) itself. Nobody has shown that a higher score means agents do better work
+
+"No test" means we didn't find one, not that the advice is wrong.
+
+## How to read these figures
+
+Most of these studies are recent preprints that haven't been through peer review or repeated by anyone else. We read parts of some papers and only the summaries of others. We looked for evidence on the guide's main recommendations, not on every sentence in it.
+
+Models also change. A weakness measured on one may be gone in the next, so [test your own product](/docs/testing) on the tasks your customers care about, with and without the change.
+
+If you know of a study that belongs here, or one that contradicts this page, [open an issue](https://github.com/howells/agentsurface/issues/new) with a link.

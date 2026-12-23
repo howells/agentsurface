@@ -593,6 +593,8 @@ const scaffoldRefContent = fs.readFileSync(
   path.join(referencesRoot, "scaffold-workflow.md"),
   "utf-8",
 );
+const apiRefContent = fs.readFileSync(path.join(referencesRoot, "api-surface.md"), "utf-8");
+const discoveryRefContent = fs.readFileSync(path.join(referencesRoot, "discovery-aeo.md"), "utf-8");
 const mcpRefContent = fs.readFileSync(path.join(referencesRoot, "mcp-servers.md"), "utf-8");
 const cliRefContent = fs.readFileSync(path.join(referencesRoot, "cli-design.md"), "utf-8");
 const retRefContent = fs.readFileSync(path.join(referencesRoot, "retrievability.md"), "utf-8");
@@ -610,8 +612,10 @@ function extractDimensionSection(markdown, dimensionNumber) {
   return next ? rest.slice(0, next.index + 1) : rest;
 }
 
+const dim1 = extractDimensionSection(rubricContent, 1);
 const dim2 = extractDimensionSection(rubricContent, 2);
 const dim3 = extractDimensionSection(rubricContent, 3);
+const dim4 = extractDimensionSection(rubricContent, 4);
 const dim5 = extractDimensionSection(rubricContent, 5);
 const dim6 = extractDimensionSection(rubricContent, 6);
 const dim7 = extractDimensionSection(rubricContent, 7);
@@ -637,12 +641,30 @@ const parityPairs = [
     toolRefContent,
     /search\s*→\s*inspect\s+versioned\s+schema\s*→\s*invoke/i,
   ],
-  ["CLI raw payload & fields on level 3", dim2, cliRefContent, /--payload[\s\S]*--fields/],
   [
-    "Error Handling level 3 idempotency & conditional rate-limit headers",
+    "CLI dry run on level 2, confirmation & fields on level 3",
+    dim2,
+    cliRefContent,
+    /--dry-run[\s\S]*confirmation_required[\s\S]*--fields/,
+  ],
+  [
+    "CLI unscored extras",
+    dim2,
+    cliRefContent,
+    /Not scored:(?:\*\*)?\s+NDJSON\s+streaming,\s+JSON\s+payload\s+input/,
+  ],
+  [
+    "Discovery unscored extras",
+    dim4,
+    discoveryRefContent,
+    /Not scored:(?:\*\*)?\s+JSON-LD,\s+`llms\.txt`,\s+`llms-full\.txt`/,
+  ],
+  ["API unscored extras", dim1, apiRefContent, /Not scored:(?:\*\*)?\s+Arazzo/],
+  [
+    "Error Handling exact fix, idempotency, outcome lookup & marked replays",
     dim6,
     errRefContent,
-    /where\s+rate\s+limiting\s+applies[\s\S]*Idempotency-Replayed:\s*true/i,
+    /names\s+the\s+fix[\s\S]*Idempotency-Key[\s\S]*whether\s+a\s+write\s+took\s+effect[\s\S]*Idempotency-Replayed:\s*true/i,
   ],
   [
     "Retrievability abstention, degraded status & tenant cap",

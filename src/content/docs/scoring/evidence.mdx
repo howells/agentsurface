@@ -62,13 +62,13 @@ Report how many files match a pattern, revealing scope.
 
 **Good:**
 
-> `glob("**/llms.txt")` - 0 results. No discovery file for agents.
+> `glob("**/openapi.{json,yaml,yml}")` - 0 results. No API spec for agents to read.
 >
 > `glob("**/.mcp.json")` - 1 result (project root). One MCP config, likely basic.
 
 **Weak:**
 
-> No llms.txt
+> No API spec
 >
 > MCP config missing
 
@@ -117,15 +117,14 @@ You discover `docs/api/openapi.yaml`. You now have evidence that an OpenAPI file
 - `grep "^  /" docs/api/openapi.yaml` → 15 endpoints
 - `grep "operationId:" docs/api/openapi.yaml | wc -l` → 3 matches (20% coverage)
 - `grep -A 2 "description:" docs/api/openapi.yaml | head -20` → "Get users" (2 words), "Create item" (2 words). No agent context.
-- `grep "x-agent\|x-action\|Arazzo" docs/api/openapi.yaml` → 0 matches
+- `grep -c "enum:" docs/api/openapi.yaml` → 0 matches, though `src/routes/orders.ts:31` rejects any status outside four values
 
 **Evidence summary:**
 
 - OpenAPI spec exists ✓
 - operationId on ~20% of endpoints (not all)
-- Descriptions are terse, no "use when" or disambiguation
-- No Arazzo workflows or semantic extensions
-- No examples on parameters (check: `grep "example:" docs/api/openapi.yaml`)
+- Descriptions don't say when to use an operation
+- Allowed values enforced in code but missing from the spec
 
 **Updated score: 1** (basic, human-oriented). With this evidence, you can now justify the score and identify the exact gaps to address.
 

@@ -2,7 +2,7 @@
 title: Scorecard Format
 searchTitle: Agent readiness scorecard format (JSON schema)
 description: JSON schema and TypeScript Zod schema for scorecards
-lastVerified: 2026-12-01
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -162,13 +162,13 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
         },
         {
           "type": "grep",
-          "description": "Arazzo workflows",
-          "location": "grep -r 'Arazzo\\|x-action' docs/",
-          "result": "0 matches. No workflow definitions."
+          "description": "Responses checked against the schema",
+          "location": "grep -rE 'openapi|schemathesis|prism' .github/workflows tests/",
+          "result": "0 matches. Nothing compares real responses with the spec."
         }
       ],
       "findings": [],
-      "notes": "OpenAPI is well-documented with agent-oriented descriptions. Missing Arazzo workflows prevent multi-step operation definition."
+      "notes": "Enums, limits and required fields are in the spec, and descriptions say when to use each operation. Real responses are not checked against it, which level 3 needs."
     },
     {
       "name": "cli-design",
@@ -217,14 +217,14 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "result": "0 files; OpenAPI not linked from public root or sitemap"
         },
         {
-          "type": "grep",
-          "description": "JSON-LD markup",
-          "location": "grep -r 'application/ld+json' docs/",
-          "result": "0 matches"
+          "type": "command",
+          "description": "Markdown versions of the docs",
+          "location": "curl -sI -H 'Accept: text/markdown' https://acme.example/docs",
+          "result": "content-type: text/html"
         }
       ],
       "findings": ["discovery-api-catalog-missing"],
-      "notes": "robots.txt and bare sitemap exist, but no API Catalog, linked OpenAPI discovery, or structured data."
+      "notes": "robots.txt and bare sitemap exist, but no API Catalog or public link to the OpenAPI spec."
     },
     {
       "name": "authentication",
@@ -277,8 +277,8 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "result": "{ type: 'https://api.example.com/errors/not-found', title: 'Not Found', status: 404, detail: 'User ID not valid', is_retriable: false }"
         }
       ],
-      "findings": ["error-missing-doc-uri"],
-      "notes": "RFC 9457 implemented with complete is_retriable coverage and a suggestions array. Missing doc_uri for level 3."
+      "findings": ["error-missing-outcome-lookup"],
+      "notes": "Errors name the fix and say whether to retry, and writes accept an idempotency key. No way to look up whether a write happened, which level 3 needs."
     },
     {
       "name": "tool-design",
@@ -305,7 +305,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
         }
       ],
       "findings": ["tools-weak-descriptions"],
-      "notes": "Basic tool schemas exist but descriptions lack 'use when' context and disambiguation. No token optimization."
+      "notes": "Tool schemas exist, but descriptions don't say when to use each tool, and allowed values are missing from the schemas."
     },
     {
       "name": "context-files",
@@ -383,7 +383,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
       "findings": [
         {
           "id": "tools-weak-descriptions",
-          "what": "tools/search-users.ts:1–20: Tool descriptions are terse (3 words) with no 'use when' context",
+          "what": "tools/search-users.ts:1–20: Tool description says 'Search for users' but not which fields it searches or when to use it",
           "why": "Agents use tool descriptions as prompts. Terse descriptions lead to incorrect tool selection.",
           "fix": "Rewrite descriptions to include: when to use, when NOT to use, required parameters, return type. Target 30-50 words.",
           "dimension": "tool-design",
@@ -405,25 +405,25 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "id": "discovery-api-catalog-missing",
           "what": "No /.well-known/api-catalog or stable public link to OpenAPI spec",
           "why": "Agents discovering the API from the web cannot locate the OpenAPI spec, docs, or status page without guessing URLs.",
-          "fix": "Publish /.well-known/api-catalog (RFC 9727) linking the OpenAPI spec and docs, and add WebAPI JSON-LD on key pages.",
+          "fix": "Publish /.well-known/api-catalog (RFC 9727) linking the OpenAPI spec and docs, and link it from the docs.",
           "dimension": "discovery-aeo",
           "currentScore": 1,
           "targetScore": 2,
           "severity": "medium"
         }
       ],
-      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish /.well-known/api-catalog and structured data (30 min). This cluster improves tool discoverability score from 1→2 across three dimensions.",
+      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish /.well-known/api-catalog (30 min). This cluster improves tool discoverability score from 1→2 across three dimensions.",
       "dependencies": []
     },
     {
       "name": "Error recovery for agents",
-      "rationale": "Agents cannot link an error back to documentation, and testing does not cover recovery flows.",
+      "rationale": "Agents cannot tell whether a failed write happened, and testing does not cover recovery flows.",
       "findings": [
         {
-          "id": "error-missing-doc-uri",
-          "what": "src/middleware/errors.ts: Problem Details responses omit doc_uri",
-          "why": "Agents use doc_uri to look up the relevant error-reference page without guessing a URL.",
-          "fix": "Add a doc_uri field to the Problem Details response, pointing at the matching error-reference page.",
+          "id": "error-missing-outcome-lookup",
+          "what": "src/routes/orders.ts: a write that times out returns an error with no way to check whether it happened",
+          "why": "An agent that cannot check the outcome may send the write again and duplicate it, or give up.",
+          "fix": "Let agents find the record by their own reference, and name that lookup in the error's suggestions.",
           "dimension": "error-handling",
           "currentScore": 2,
           "targetScore": 3,
@@ -440,7 +440,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "severity": "medium"
         }
       ],
-      "suggestedApproach": "Add doc_uri to the error schema (1 hour). Write recovery tests (2 hours). Total: 3 hours.",
+      "suggestedApproach": "Add the lookup and name it in the error (1 hour). Write recovery tests (2 hours). Total: 3 hours.",
       "dependencies": []
     }
   ],

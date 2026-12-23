@@ -2,7 +2,7 @@
 title: Delta Scorecard
 searchTitle: Comparing agent readiness scores over time
 description: Computing and visualizing improvements between two scorecards
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -239,12 +239,12 @@ Following the transformation plan, the team:
 
 1. **Created OpenAPI spec** (2 hours)
    - 40 endpoints with operationIds
-   - Agent-oriented descriptions (30–50 words each)
-   - Examples on all parameters
+   - Short descriptions that say when to use each one
+   - Every allowed value and limit in the schema
 
 2. **Implemented MCP server** (4 hours)
    - Exposed 10 tools with proper annotations
-   - Structured error handling with `isError`
+   - `outputSchema` on every tool, and `isError` results that name a next step
    - Tested with `InMemoryTransport`
 
 3. **Upgraded authentication** (3 hours)
@@ -256,12 +256,13 @@ Following the transformation plan, the team:
 4. **Enhanced error handling** (1.5 hours)
    - RFC 9457 Problem Details format
    - `is_retriable` on all errors
-   - `suggestions` array with recovery steps
+   - The accepted values, and a next step the caller can take
+   - `Idempotency-Key` on every write
 
 5. **Improved tool descriptions** (1 hour)
-   - "Use when" context on all tools
-   - "Do not use for" disambiguation
-   - Parameter examples
+   - A plain purpose for each tool
+   - A rule for choosing between similar tools
+   - Allowed values as enums
 
 6. **Wrote agent tests** (2 hours)
    - Tool selection tests
@@ -273,13 +274,13 @@ Following the transformation plan, the team:
 Project: `acme-api` audited on 2026-04-17
 
 ```
-API Surface:        2/3 (OpenAPI with agent descriptions, no Arazzo)
+API Surface:        2/3 (rules in the schema, responses not checked against it)
 CLI Design:         N/A
 MCP Server:         2/3 (well-structured, no pagination)
-Discovery & AEO:    2/3 (robots.txt + sitemap + linked OpenAPI & JSON-LD, no Markdown negotiation)
+Discovery & AEO:    2/3 (readable pages, sitemap, linked OpenAPI, no Markdown versions)
 Authentication:     3/3 (OAuth 2.1 M2M, scoped tokens)
-Error Handling:     2/3 (RFC 9457, missing doc_uri)
-Tool Design:        2/3 (good descriptions, no toModelOutput)
+Error Handling:     2/3 (errors name the fix, no lookup for unknown outcomes)
+Tool Design:        2/3 (clear purposes, return values not described)
 Context Files:      2/3 (AGENTS.md curated, not yet evolved from real friction)
 Testing:            2/3 (tool + error recovery, no evals)
 Retrievability:     N/A
@@ -337,14 +338,14 @@ Output:
 **Strong improvements** (✦):
 
 - **Authentication** jumped from 1 → 3: OAuth 2.1 Client Credentials, scoped tokens, and tested renewal/revocation/wrong-resource rejection is complete
-- **API Surface** 0 → 2: OpenAPI spec exists with agent-oriented descriptions (missing Arazzo for 3)
+- **API Surface** 0 → 2: OpenAPI spec holds the rules the server enforces (missing verified responses for 3)
 - **MCP Server** 0 → 2: Tools exposed via MCP with proper structure (missing pagination for 3)
-- **Error Handling** 0 → 2: RFC 9457 with is_retriable (missing doc_uri for 3)
+- **Error Handling** 0 → 2: errors name the fix and retries are safe (missing an outcome lookup for 3)
 
 **Partial improvements** (↑):
 
-- **Discovery & AEO** 1 → 2: Linked OpenAPI, sitemap and JSON-LD (missing Markdown negotiation and API Catalog for 3)
-- **Tool Design** 0 → 2: Descriptions improved (missing toModelOutput optimization for 3)
+- **Discovery & AEO** 1 → 2: Readable pages, sitemap and linked OpenAPI (missing Markdown versions and API Catalog for 3)
+- **Tool Design** 0 → 2: Each tool has a clear purpose and complete schema (missing described return values for 3)
 - **Context Files** 1 → 2: Curated AGENTS.md (not yet evolved from real friction for 3)
 - **Testing** 0 → 2: Tool + error tests (missing evals metrics for 3)
 
@@ -352,16 +353,16 @@ Output:
 
 - **Rating upgraded**: Human-only → Agent-ready (crossed the 15-point threshold)
 - **Score improvement**: +14 raw points (4 → 21 on the 0-30 scale) in 13.5 hours of work
-- **Impact**: Agents can now reliably use the API with proper auth, error recovery, and tool discovery
+- **What it doesn't show**: whether agents now finish more tasks. Run the same tasks before and after to find out
 
 ## Next Steps
 
 From the delta, the team can prioritize remaining gaps:
 
-1. **API Surface 2 → 3**: Add Arazzo workflows for multi-step operations (2 hours)
+1. **API Surface 2 → 3**: Check real responses against the declared schemas in CI (2 hours)
 2. **MCP Server 2 → 3**: Implement pagination on list tools (1.5 hours)
-3. **Error Handling 2 → 3**: Add `doc_uri` to error responses (1 hour)
-4. **Discovery 2 → 3**: Add JSON-LD schema + content negotiation (2 hours)
+3. **Error Handling 2 → 3**: Add a lookup that shows whether a write happened, and name it in the error (1 hour)
+4. **Discovery 2 → 3**: Serve Markdown versions of the docs and publish an API Catalog (2 hours)
 5. **Testing 2 → 3**: Set up eval suite with pass@k metrics (3 hours)
 
 Tackling these five 2→3 bumps would raise the raw score to 22/24, scaling to roughly 28/30 (Agent-first range).

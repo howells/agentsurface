@@ -26,6 +26,9 @@ specific request, run an audit in `plan` mode.
   product doesn't have (MCP metadata without a remote MCP server, OAuth
   metadata without protected resources, commerce manifests without a commerce
   flow).
+- **Say how sure you are.** Each reference's Rubric says what has been tested and
+  what is judgement. Don't promise that a higher score makes agents succeed more
+  often; nobody has shown it.
 - **Check the content, not the file.** A `.well-known` file that returns 200
   but points at nothing scores as absent.
 - **Merge into** existing AGENTS.md, CLAUDE.md, llms.txt and MCP files.
@@ -134,6 +137,9 @@ fetch them from https://github.com/howells/agentsurface/tree/main/templates.
   Ahrefs Jun 2026). Never penalize a site for lacking `llms.txt`. Prioritize
   what agents actually use: MCP, Agent Skills, documented CLIs, OpenAPI/API
   Catalog, structured feeds, Markdown twins, and standard event streams.
+- **JSON-LD is optional too.** Adding it had no clear effect on AI citations
+  across 1,885 pages (Ahrefs, May 2026). Recommend it only for a consumer that
+  reads it, such as Google rich results or shopping listings.
 - **Live event streams use existing rails** (OpenAPI `webhooks` with Standard
   Webhooks signing, CDC, Pub/Sub, SSE) rather than waiting for an "MCP events"
   spec. Document event types, schemas and metering wherever state changes

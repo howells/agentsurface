@@ -2,7 +2,7 @@
 title: Structured Data for Agents
 searchTitle: Structured data for AI agents (JSON-LD)
 description: JSON-LD schema markup that gives search and agent systems machine-readable facts about your content
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -15,7 +15,13 @@ JSON-LD markup embeds structured data so search engines and agents can extract f
 - LocalBusiness, Product, and NewsArticle schemas for specific content types
 - Schema must match visible content exactly; Google's structured data policies can make mismatched or misleading markup ineligible for rich results and can lead to a manual action
 
-Search-augmented AI systems retrieve pages from the web before generating answers. Structured data gives those systems machine-readable facts that sit alongside your prose, reducing the inference work required to extract accurate information. Treat it as an extraction aid and search-quality signal, not as a guarantee that a page will appear in generated answers.
+Search-augmented AI systems retrieve pages from the web before generating answers. Structured data gives those systems machine-readable facts that sit alongside your prose, reducing the inference work required to extract accurate information. Treat it as optional: it labels facts for software that reads it, and it hasn't been shown to get pages cited by AI systems.
+
+## Does it get you cited by AI?
+
+Not on the evidence so far. Ahrefs compared [1,885 pages that added JSON-LD](https://ahrefs.com/blog/schema-ai-citations) with 4,000 that didn't, over the 30 days before and after. Citations in ChatGPT and Google's AI Mode didn't change measurably. Citations in AI Overviews fell by 4.6%, and the authors couldn't say why. All the pages were already cited often, so the study says nothing about pages AI systems haven't found yet.
+
+Add JSON-LD when a consumer you care about reads it, such as Google for the rich results it still shows, or a shopping service for product data. Put the facts in the visible page first.
 
 ## Page identity and presentation metadata
 
@@ -30,7 +36,7 @@ JSON-LD embeds structured data in a separate `` `<script>` `` block rather than 
 - Google recommends JSON-LD for structured data because it does not require annotating visible HTML
 - Multiple schemas can coexist in the same page without interference
 
-The practical benefit is extraction reliability: agents can read named fields instead of guessing from prose. Validate the effect on your own pages with search appearance data, answer-quality tests, and retrieval logs.
+The intended benefit is that software can read named fields instead of working them out from prose. We found no test showing that agents answer better with it. Check the effect on your own pages with search appearance data, answer-quality tests, and retrieval logs.
 
 ## The Fundamental Rule
 

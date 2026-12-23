@@ -15,23 +15,26 @@ keyboard.
 
 - **0**: Human-only output (tables, colour, prose), interactive prompts with no
   bypass, no machine-readable path.
-- **1**: `--json` on some commands, with shapes that differ between commands.
-  Non-zero exit codes without distinct meanings.
-- **2**: One consistent JSON shape on every command; structured errors; a documented
-  exit-code contract with distinct codes; `--dry-run` on every mutation; TTY
-  detection; no prompts when flags are given.
-- **3**: Level 2, plus NDJSON streaming for large or paginated results, a
-  `--help --json` or `describe` output listing parameters, types and required flags,
-  input hardening, and a shipped SKILL.md or AGENTS.md. Also required: raw
-  payload input (`--payload` or stdin JSON using the API's field names), context
-  discipline (`--fields` on reads, default projections smaller than the full
-  record, cursor and `has_more` metadata) and safety rails
-  (`confirmation_required` without `--yes`, dry-run previews with counts and side
-  effects). Streaming, schema and hardening alone don't earn a 3.
+- **1**: `--json` on some commands, with shapes that differ between commands;
+  prose errors; `--dry-run` missing on some mutations.
+- **2**: `--dry-run` on every mutation; every value settable with a named flag
+  and no prompt; one consistent JSON shape on every command; structured errors
+  that name the next command; a non-zero exit on every failure; no spinners or
+  colour when piped.
+- **3**: Level 2, plus `confirmation_required` without `--yes` on destructive
+  commands, with a preview of affected records and counts; input hardening;
+  small results by default (`--fields` or a default projection, cursor and
+  `has_more`); and a short command reference an agent can load (SKILL.md,
+  AGENTS.md or `describe`).
+
+Not scored: NDJSON streaming, JSON payload input, distinct exit codes beyond zero
+and non-zero. In the project's own 120-run test, `--dry-run` changed how agents
+worked but not how often they succeeded. In a small Microsoft test, flags beat
+JSON typed on the command line on accuracy and cost, so never recommend
+replacing flags with JSON.
 
 For a CLI-centred product, also score the seven axes of the 0-21 Agent DX CLI
-Scale (https://agentsurface.dev/docs/cli-design/cli-scale): output, raw payload
-input, schema introspection, context discipline, input hardening, safety rails,
+Scale (https://agentsurface.dev/docs/cli-design/cli-scale): output, input, schema introspection, context discipline, input hardening, safety rails,
 knowledge packaging. Report the weakest axes as findings.
 
 N/A when the project neither is nor ships a CLI.
@@ -115,9 +118,11 @@ count, cascades and warnings. Without `--yes`, a destructive command fails with
 confirmation token, where used, is bound server-side to the previewed parameters
 and resolved targets and re-checked on execution.
 
-**Input.** Mutating commands accept `--payload <json>` and piped JSON on stdin
-(`-` as the explicit marker), using the API's field names unchanged and every
-API field, including ones with no convenience flag. One documented precedence
+**Input.** Every value has a named flag, and flags stay the main way in. For
+nested input, commands may also accept piped JSON on stdin (`-` as the explicit
+marker), using the API's field names unchanged and every API field, including
+ones with no flag. Avoid JSON typed on the command line: shells quote it
+differently. One documented precedence
 rule: flags override payload fields. Invalid JSON is a usage error (exit 2); a
 type mismatch is a per-argument error, never a silent coercion. Secrets come
 from stdin or environment variables listed in `--help`

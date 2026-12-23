@@ -16,27 +16,32 @@ calls, in any framework.
 
 - **0**: Functions with no tool schema or description (no `registerTool`,
   `tool()`, `createTool()`, `@tool`).
-- **1**: Schemas exist but descriptions are terse (<20 words) or missing, fields
-  are undescribed, no examples.
-- **2**: Clear verb-noun names; descriptions that say when to use the tool and
-  what to use instead; every field described; enums on closed sets; a small
-  active set loaded per turn (under about 10, or dynamic discovery for large
-  catalogs).
-- **3**: Level 2 plus compressed model-facing output (`toModelOutput` or the
-  equivalent), annotations, dynamic selection or `search → inspect versioned
-schema → invoke` discovery for large sets (`activeTools`, tool search,
-  rediscovery on schema mismatch), and one definition emitted to several
-  frameworks.
+- **1**: Schemas exist but it isn't clear what each tool is for, or allowed
+  values and limits are only in prose or examples.
+- **2**: Descriptions that say plainly what the tool does and when to use it;
+  every allowed value and limit in the schema; distinct, consistent names, with
+  a choosing rule for similar tools; a small active set loaded per turn (about
+  10 or fewer, or dynamic discovery for large catalogs).
+- **3**: Level 2 plus described return values, output trimmed for the model
+  (`toModelOutput` or the equivalent), annotations, confirmation enforced
+  outside the model for actions that can't be undone, and dynamic selection or
+  `search → inspect versioned schema → invoke` discovery for large sets
+  (`activeTools`, tool search, rediscovery on schema mismatch).
+
+Not scored: `verb_noun` names, examples on every parameter, a description on
+fields that explain themselves, one definition shared across frameworks. Longer
+descriptions raised success about 6 points but took 67% more steps and made one
+case in six worse (arXiv 2602.14878), so don't score by word count.
 
 ## Evidence to gather
 
 - Definitions: MCP `registerTool` (v1 `server.tool`), AI SDK `tools: {}`, OpenAI
   Agents `tool()`, Mastra `createTool()`, LangChain, Gemini
   `functionDeclarations`.
-- Description word counts; "use when" and "do not use" content; sibling tools
-  without a stated choosing rule.
-- `.describe()` or `description` on every field; `additionalProperties: false`
-  where strict mode is on.
+- Whether each description states a purpose; sibling tools without a stated
+  choosing rule.
+- Values the handler rejects that the schema allows; `additionalProperties:
+false` where strict mode is on.
 - Responses: bare IDs with no lookup tool, unbounded lists, missing
   `next_cursor`/`has_more`.
 - Tool count per agent context.
@@ -62,7 +67,7 @@ for queries and `create_`, `update_` or `delete_` for mutations. Rename registra
 executable reference together. Canonical:
 https://agentsurface.dev/docs/tool-design/naming-and-descriptions.
 
-**Descriptions** carry the most weight. Lead with what it does and when to use
+**Descriptions.** Lead with what it does and when to use
 it, then what to use instead, then preconditions and side effects (auth,
 limits, mutations, pagination). 30 words suits a simple tool and 200 is the
 house ceiling; add words only where they carry guidance. For near-siblings,
@@ -71,8 +76,8 @@ Descriptions are sent with every request, so link longer documentation with a
 `doc_uri` rather than inlining it.
 
 **Schemas.** One or two levels of nesting at most (house advice; OpenAI strict
-allows 10 levels and 5,000 properties). Every field described, with example
-values, and bounds or a format (`uuid`, `email`, `date-time`, `uri`) where one
+allows 10 levels and 5,000 properties). Fields described
+wherever the name and type leave doubt, and bounds or a format (`uuid`, `email`, `date-time`, `uri`) where one
 applies. Enums wherever the server enforces a closed set, with meanings
 (`low=cosmetic, critical=outage`). Reject unknown properties. The same name
 for the same thing everywhere (`user_id`, never `userId` in one tool).

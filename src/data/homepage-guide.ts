@@ -164,9 +164,9 @@ export const guideStages: GuideStage[] = [
         feature: "Structured data",
         title: "Label your information consistently",
         what: "Use JSON-LD to identify organizations, products, offers, FAQs, and breadcrumbs and their relationships. Include accurate contact details and only genuine reviews or ratings.",
-        why: "Agents can tell which product a price belongs to and how the information on a page relates to your business.",
+        why: "Search engines and shopping services that read it can tell which product a price belongs to. It hasn’t been shown to get you cited more often by AI.",
         href: "/docs/discovery/structured-data",
-        applies: "For public content",
+        applies: "Optional, for products and listings",
       },
       {
         id: "pricing",

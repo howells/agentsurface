@@ -163,7 +163,7 @@ Use this shape for a full score, dimensions in this order:
   5. Authentication       [##.]  2/3   Scoped API keys, rotation untested
   6. Error Handling       [#..]  1/3   Structured errors are inconsistent
   7. Tool Design          [---]  N/A   No agent tools
-  8. Context Files        [##.]  2/3   Curated AGENTS.md, no overlays
+  8. Context Files        [##.]  2/3   Curated AGENTS.md, not yet maintained
   9. Testing              [##.]  2/3   CLI contract tests, no evals
   10. Retrievability      [---]  N/A   No searchable corpus or dataset
 
@@ -180,6 +180,12 @@ Bars: `[...]` 0, `[#..]` 1, `[##.]` 2, `[###]` 3, `[---]` N/A. Scaled score is
 `round(raw / max_applicable * 30)`. The rating comes from the scaled score: 0-7
 Human-only, 8-14 Agent-tolerant, 15-22 Agent-ready, 23-30 Agent-first. Each
 line's summary is the dimension's SUMMARY cut to one clause.
+
+Under the scorecard, say what it means: the score counts practices followed, and
+nobody has shown that a higher score means agents do better work. Label each
+finding's basis as `tested`, `mixed`, `security` or `judgement`, using the
+dimension's reference. The rubric changed on 2026-12-23, so never compare a score
+from before that date; re-score the older version first.
 
 A single-dimension run prints the dimension's line under a
 `SURFACE DIMENSION SCORE` header (`[Project] - [Dimension]`, date), followed by
@@ -202,10 +208,12 @@ approach and its dependencies.
 ## Plan
 
 One task per fix: ID, description, files, size (S/M/L), score impact,
-dependencies, and the reference whose Build section covers it. Default order:
-context files, discovery, error handling, API descriptions, CLI
-output/schema/exit codes, authentication, MCP server, structured data,
-retrievability, testing.
+dependencies, and the reference whose Build section covers it. Security defects
+come first. After that, order by evidence
+(https://agentsurface.dev/docs/evidence): errors that name the fix and retry
+safety; allowed values in API and tool schemas; dry runs and enforced
+confirmation; tool count and return types; authentication; CLI; MCP server;
+readable, accessible and linked pages; context files; retrievability; testing.
 
 ## Report
 

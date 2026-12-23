@@ -2,7 +2,7 @@
 title: OpenAPI for Agents
 searchTitle: How to write OpenAPI specs for AI agents
 description: "How to write an OpenAPI description an AI agent can call correctly: operation names, descriptions, examples, errors and side effects."
-lastVerified: 2026-10-29
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -177,7 +177,7 @@ properties:
 
 ### Exhaustive Enums
 
-List every valid value in the `enum` array. Do not use open-ended strings when a fixed set of values is accepted. Each enum value should have a corresponding description in the parent field's `description`, especially when the semantic difference between values is not obvious from the name alone.
+List every valid value in the `enum` array. This is one of the best supported changes you can make: when a description only gave examples of the values, [twelve models got them wrong 88 times out of 88](https://arxiv.org/abs/2609.00035), often without any error to warn them. With the values in the schema, that failure disappeared. Do not use open-ended strings when a fixed set of values is accepted. Each enum value should have a corresponding description in the parent field's `description`, especially when the semantic difference between values is not obvious from the name alone.
 
 ```yaml
 properties:

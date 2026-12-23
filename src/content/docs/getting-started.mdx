@@ -2,7 +2,7 @@
 title: Getting Started
 searchTitle: Getting started with agent-ready software
 description: "Choose a route through Agent Surface by goal: make a product usable by agents, assess it, or build agents of your own."
-lastVerified: 2026-12-01
+lastVerified: 2026-12-23
 ---
 
 ## Choose your path
@@ -20,16 +20,17 @@ lastVerified: 2026-12-01
 
 ## If you are starting from zero
 
-For an existing product, this order gets the most value earliest:
+For an existing product, this order puts the [best supported changes](/docs/evidence) first. Skip any step your product doesn't need.
 
-1. Write accurate context files: `AGENTS.md` and any tool-specific files that import it.
-2. Make content discoverable: robots.txt policy, structured data, sitemap, Markdown routes, and public capability links (OpenAPI/API Catalog, Agent Skills, structured feeds; `llms.txt` is optional for developer docs).
-3. Make command output parseable: JSON, stable exit codes and strict input validation.
-4. Publish machine-readable contracts: OpenAPI, schema metadata, tool definitions, and webhooks or event streams where state changes matter.
-5. Add recovery paths: RFC 9457 errors, retry guidance, idempotency and trace IDs.
-6. Secure programmatic access: scoped credentials and OAuth protected resource metadata.
-7. Expose tools deliberately: an MCP server with a curated tool set, annotations and approval for risky actions.
-8. Test real tasks: eval cases, traces, CI gates and a before-and-after scorecard.
+1. Make errors useful: say what to change, name a next step the agent can take, and say whether retrying is safe.
+2. Make writes safe to repeat: accept an idempotency key, and let agents look up whether a write happened.
+3. Put the rules in the schema: every allowed value, limit and required field, in your OpenAPI file or tool definitions.
+4. Protect actions that can't be undone: a dry run, and a confirmation your server enforces.
+5. Secure access: scoped credentials, checked on the server.
+6. Offer a small set of tools, through a CLI, an MCP server or both.
+7. Make content easy to find and read: a robots.txt policy, a sitemap, accessible pages and links to your API and docs.
+8. Write a short `AGENTS.md` if people work on your code with agents.
+9. Test real tasks, with and without each change.
 
 ## Related
 

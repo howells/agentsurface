@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- What the evidence says, a page that sorts the main recommendations into tested, mixed, little
+  or no benefit, standards, and judgement. The home page, docs index and scorecard link to it
+- Idempotency covers letting agents look up whether a write happened
 - A test of the CLI guide on two agents, 120 runs on an ordinary CLI and a guided one, with
   the code and results in `experiments/cli-agent-test`
 - CLI Design opens with a full guide to CLI design for AI agents: a direct answer, a table of
@@ -30,6 +33,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- The scoring rubric, in the docs and the `surface` skill, gives points to the changes with
+  evidence behind them. JSON-LD, Arazzo, NDJSON, JSON payload input, naming style and word
+  counts are no longer scored. Scores from before 2026-12-23 can't be compared with later ones.
+  The scorecard JSON format is unchanged
+- The scorecard says that nobody has shown a higher score means agents do better work, and audit
+  plans order fixes by evidence instead of starting with context files
+- Raw Payload Input is now Flags and JSON Input, and recommends flags first. The CLI scale's
+  second axis scores input without prompts instead of JSON payloads
+- Structured Data says JSON-LD had no clear effect on AI citations. Tool Annotations says most
+  MCP hosts don't ask for approval by default
+- The calibration page's sample report is marked as invented and no longer names real companies
 - WebMCP explains the draft's move to `window.toolManager` and keeps Chrome's documented API
   for working code. MCP Apps covers SDK 2.2.0, its WebMCP bridge, current client support and
   ChatGPT's new widget origins. AG-UI and A2UI are at 1.0, and MCP covers the Events extension

@@ -2,7 +2,7 @@
 title: Idempotency and the Idempotency-Key Header
 searchTitle: Idempotency-Key header for safe agent retries
 description: How the Idempotency-Key header lets an AI agent retry a write without doing it twice, and how to store, scope and replay the first response.
-lastVerified: 2026-12-05
+lastVerified: 2026-12-23
 ---
 
 ## Summary
@@ -274,6 +274,30 @@ Pick the durability mechanism that matches the write:
 
 The [Next.js template](https://github.com/howells/agentsurface/blob/main/templates/errors-and-auth/idempotency-middleware.ts) implements the Redis lease, fenced completion, explicit release, and fail-closed lost-lease handling, and documents where to plug in transactional storage or downstream idempotency keys. Verify three scenarios in tests: post-commit/pre-response crash, lease expiry under a slow handler, and ambiguous downstream failure.
 
+## Let Agents Look Up the Outcome
+
+A key only works if the agent sends it with the first request. [In a study of six agent setups](https://arxiv.org/abs/2612.22975), three of five models mostly added the key when they retried, which is too late to prevent a duplicate. So give agents a second way to be safe: let them check whether the write happened.
+
+When agents could see the record itself, they duplicated it in 0 to 7% of the runs where a request had failed without a clear result. When they could see only a total, such as a count of orders, every agent did worse. Some sent the request again and others gave up.
+
+- Return the record, not a count or a balance.
+- Let the agent search by something it already knows, such as the idempotency key, its own reference, or the customer and amount.
+- Name that lookup in the error: "Call `list_payments` with `reference=inv_204` before sending this again."
+- If the result can take a while to appear, say how long. While a request is still in progress a lookup finds nothing, and only the key prevents a duplicate.
+
+```http
+GET /api/payments?reference=inv_204 HTTP/1.1
+```
+
+```json
+{
+  "data": [{ "id": "pay_891", "reference": "inv_204", "amount": 4200, "status": "succeeded" }],
+  "has_more": false
+}
+```
+
+Offer both. In [another study](https://arxiv.org/abs/2609.29095) of slow, unpredictable writes, accepting a key on every write cut duplicates from 28% to 4%.
+
 ## When Idempotency Keys Are Required
 
 Idempotency keys are required for operations that:
@@ -326,6 +350,7 @@ async function createWithRetry(data: InvoiceData, maxAttempts = 5): Promise<Invo
 - [ ] Replayed responses include `Idempotency-Replayed: true` header
 - [ ] Replays re-check current tenant, actor, and operation authorization before returning stored output
 - [ ] Duplicate requests return the original response without re-executing
+- [ ] An agent can look up the record a write created, by a value it already has, and the error for an unknown outcome names that lookup
 - [ ] Permanent failures are cached; ambiguous downstream failures are not auto-released
 - [ ] Local DB writes commit the idempotency record in the same transaction; external writes forward a stable downstream key and reconcile unknown outcomes
 

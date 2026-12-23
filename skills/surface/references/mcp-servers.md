@@ -18,20 +18,24 @@ Dimension 3: whether the product exposes an MCP server, and how well.
 
 - **0**: No MCP server: no `.mcp.json`, no imports of `@modelcontextprotocol/*`,
   `mcp-handler`, `@mastra/mcp`, `fastmcp` or Python `mcp`.
-- **1**: A server with a few tools, terse descriptions (<20 words), no
-  annotations, no resources, and thrown errors instead of `isError` results.
-- **2**: Annotations on every tool; descriptions that say when and when not to
-  use each; recoverable errors returned with `isError: true`; `outputSchema`
-  with `structuredContent` on structured results; resources with MIME types
-  where the server has static data to offer; built against revision
-  2026-07-28.
-- **3**: Level 2 plus, for a protected HTTP server, RFC 9728 metadata and full
-  token validation; cursor pagination on lists; progress on long operations;
-  stdio and Streamable HTTP where both make sense; `InMemoryTransport` tests;
-  about 20 tools or fewer per server (or dynamic `search → inspect versioned
-schema → invoke` discovery); prompts or negotiated Tasks for workflows;
-  consent gates on high-risk tools; no deprecated roots, sampling, or logging
-  in new designs.
+- **1**: A server whose tools are hard to use: unclear purpose, allowed values
+  missing from input schemas, no annotations, or thrown errors instead of
+  `isError` results.
+- **2**: Descriptions that say what each tool does and when to use it; every
+  allowed value and limit in the input schema; `outputSchema` with
+  `structuredContent` on structured results; recoverable errors returned with
+  `isError: true` that name a next step on this server; about 20 tools or fewer
+  (or dynamic `search → inspect versioned schema → invoke` discovery);
+  annotations on every tool; built against revision 2026-07-28.
+- **3**: Level 2 plus confirmation for high-risk tools enforced by the server;
+  for a protected HTTP server, RFC 9728 metadata and full token validation;
+  cursor pagination on lists; progress on long operations; `InMemoryTransport`
+  tests; no deprecated roots, sampling, or logging in new designs.
+
+Not scored: resources, prompts, Tasks, a second transport, a Server Card, or
+having few tools. A small, clear server can score 3. Don't rely on the client to
+ask before a destructive call: 32 of 41 popular hosts and SDKs have no approval
+step by default (arXiv 2611.02527).
 
 Caps: at most 2 when a protected HTTP server has no authorisation negative
 tests; at most 1 when any request can read another tenant's data. SDK defaults
