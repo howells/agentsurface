@@ -300,7 +300,7 @@ export const guideStages: GuideStage[] = [
         title: "Provide a CLI for automated tasks",
         what: "Maintain a command-line tool that takes explicit inputs, returns structured output, and can run without interactive prompts.",
         why: "Coding agents can use your product in scripts and terminal workflows.",
-        href: "/docs/cli-design/machine-readable-output",
+        href: "/docs/cli-design",
         applies: "For developer products",
       },
       {

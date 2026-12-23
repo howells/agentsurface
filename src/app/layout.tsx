@@ -1,3 +1,4 @@
+import { homepageCopy } from "@/data/homepage-copy";
 import { SITE_ORIGIN } from "@/lib/site";
 import "fumadocs-ui/style.css";
 import "./global.css";
@@ -18,6 +19,8 @@ const inter = localFont({
   weight: "100 900",
 });
 
+const SHARE_IMAGE = `/og/${encodeURIComponent(homepageCopy.searchTitle)}`;
+
 const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
@@ -31,8 +34,7 @@ const jsonLd = {
         url: "https://github.com/howells",
       },
       codeRepository: "https://github.com/howells/agentsurface",
-      description:
-        "A guide and implementation kit for agent-readable software, production agent systems, protocols, tooling, retrieval, evaluation, and operational skills.",
+      description: homepageCopy.description,
       license: "https://opensource.org/licenses/MIT",
       name: "Agent Surface",
       offers: {
@@ -57,27 +59,21 @@ export const metadata: Metadata = {
     canonical: SITE_ORIGIN,
     types: { "text/markdown": "/index.md" },
   },
-  description:
-    "A dense guide to agent-readable software, production agent systems, protocols, tooling, retrieval, evaluation, and the surface skill.",
+  description: homepageCopy.description,
+  // Share cards take each page's own title and description, so none are set here.
   metadataBase: new URL(SITE_ORIGIN),
   openGraph: {
-    description:
-      "A dense guide to agent-readable software, production agent systems, protocols, tooling, retrieval, evaluation, and the surface skill.",
-    images: [{ url: "/og/Make%20software%20legible%20to%20agents", width: 1200, height: 630 }],
+    images: [{ url: SHARE_IMAGE, width: 1200, height: 630 }],
     siteName: "Agent Surface",
-    title: "Agent Surface - Make Software Legible to Agents",
     type: "website",
   },
   title: {
     default: "Agent Surface",
-    template: "Agent Surface · %s",
+    template: "%s · Agent Surface",
   },
   twitter: {
     card: "summary_large_image",
-    description:
-      "A dense guide to agent-readable software, production agent systems, protocols, tooling, retrieval, evaluation, and the surface skill.",
-    images: ["/og/Make%20software%20legible%20to%20agents"],
-    title: "Agent Surface - Make Software Legible to Agents",
+    images: [SHARE_IMAGE],
   },
 };
 

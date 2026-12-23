@@ -8,7 +8,7 @@ import Link from "next/link";
 export const metadata = {
   alternates: { canonical: "/glossary", types: { "text/markdown": "/glossary.md" } },
   description: `Plain-language definitions of ${glossaryTerms.length} terms covering AI agents, APIs, discovery, identity, reliability, and payments.`,
-  title: "Agentic Glossary",
+  title: `AI agent glossary: ${glossaryTerms.length} terms explained`,
 };
 
 export default function GlossaryPage() {

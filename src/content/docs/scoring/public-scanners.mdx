@@ -1,8 +1,22 @@
 ---
 title: Public Readiness Scanners
-description: Hosted and local scanners that check a deployed site's agent readiness from the outside, and how to use them alongside a Surface audit
+searchTitle: Agent readiness checkers compared
+description: What each public agent-readiness checker measures, including Cloudflare, Is Agentic, Ora, Lighthouse and AFDocs, and why their scores differ.
 lastVerified: 2026-10-29
 ---
+
+For a general website, start with Cloudflare's checker or Is Agentic. For a documentation site, use AFDocs, because it names the pages that fail. For a private or pre-release site, use Lighthouse or AFDocs, which run on your own machine. Don't compare scores between them: each one checks different things and counts them differently.
+
+| Checker                                                            | Best for                            | What it checks                                                        | Runs on      | Result                                |
+| ------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------------------- | ------------ | ------------------------------------- |
+| [Cloudflare Agent Readiness](#cloudflare-agent-readiness)          | A first look at any public site     | Discovery, content, bot access, API and sign-in details, commerce     | Its servers  | Percentage and a readiness level      |
+| [Is Agentic](#is-agentic)                                          | A score with evidence for each item | Essential and recommended checks, plus API and MCP checks if detected | Its servers  | Points out of 100, plus up to 5 bonus |
+| [Ora](#ora--orank-scans)                                           | A wider set of findings             | Discovery, access, usability and payments                             | Its servers  | Score and a list of findings          |
+| [Lighthouse Agentic Browsing](#google-lighthouse-agentic-browsing) | Pages a browser agent will operate  | Accessibility tree, WebMCP, layout shift, llms.txt, ARD               | Your machine | Share of audits passed                |
+| [AFDocs](#agent-friendly-documentation-spec-and-afdocs)            | Documentation sites                 | Markdown versions, page size, structure, stable addresses             | Your machine | Evidence for each page                |
+| [Shopify's product-page audit](#shopify-product-page-audit)        | One product page                    | Structured data that shopping agents read                             | Its servers  | Informational signals                 |
+
+A good score means an agent can find and read your site. It doesn't show that an agent can finish a task on it, so [test a real customer task](/docs/scoring/product-journeys) as well.
 
 Public scanners answer a narrower question than a repository audit: what can an outside agent observe from the deployed site right now? Use them as smoke tests for crawl access, machine-readable content, discovery documents, public APIs, and callable surfaces. They cannot see an unpublished contract, an authenticated flow they cannot enter, or the source-level reason a check failed.
 

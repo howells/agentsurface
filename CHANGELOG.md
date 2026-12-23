@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- CLI Design opens with a full guide to CLI design for AI agents: a direct answer, a table of
+  what to provide and how to check it, a tested one-file example, and advice on CLI or MCP
+- Public Readiness Scanners opens with a comparison table and which checker to use when
+- `searchTitle` frontmatter, an optional page title for browser tabs, search results and
+  share cards. The heading and sidebar label stay short
 - ui-sdk: WebMCP covers component libraries that register their own tools (`snapshot`,
   `query`, `act`), Browser Agent Accessibility covers component state as the alternative to
   the accessibility tree, with the maintainers' benchmark, and Reference Links lists it
@@ -21,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- Page titles put the subject first and the site name last, and say what each page answers.
+  The home page's title, share card and structured data now carry one message, and the
+  glossary, about and contact pages share with their own titles
 - The site's own API errors now follow the guide: each problem `type` is a resolvable
   `/errors/<kind>` URL instead of `about:blank`, the duplicate `code`, `message` and `hint`
   members are gone, and a wrong method returns a 405 problem document with an `Allow` header.

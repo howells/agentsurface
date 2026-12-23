@@ -1,40 +1,203 @@
 ---
-title: CLI Design
-description: Building CLIs that AI agents can operate as effectively as human users
-lastVerified: 2026-10-29
+title: CLI design for AI agents
+description: How to design a command-line tool an AI agent can run without help. The output, errors, flags and exit codes it needs, a working example, and a way to test yours.
+lastVerified: 2026-12-23
 ---
 
-## Summary
+To make a CLI work for AI agents, let every command run without a prompt, return JSON on stdout, report failures as JSON on stderr with a documented exit code, and describe its own commands and flags. Add a dry run to anything that changes data. People can keep the tables and colours, because the CLI can tell when its output is going to a program.
 
-CLI Design covers command-line surfaces that agents can script without scraping terminal prose. Use it when a product exposes capabilities through commands, local automation, package scripts, or developer tools.
+An agent runs your command, reads what comes back and decides what to do next from that alone. It can't notice that a spinner has stopped or that a table column is cut off. A question it doesn't expect, such as "Are you sure?", can leave it waiting until the session times out.
 
-- **Owns:** command structure, JSON output, raw payload input, schema introspection, exit codes, context window discipline, input hardening, safety flags, and packaging CLI knowledge for agents.
-- **Does not own:** model-callable tool schemas in general; see [Tool Design](/docs/tool-design). HTTP service contracts; see [API Surface](/docs/api-surface).
-- **Agent-ready means:** every command can be discovered, invoked non-interactively, parsed structurally, retried safely, and diagnosed from exit status plus error body.
+## What an agent needs from a CLI
 
-## Start Here
+| What to provide                                                                                | Why an agent needs it                                              | How to check                                                |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| [JSON on stdout](/docs/cli-design/machine-readable-output), progress and warnings on stderr    | It can read the result without guessing at a layout                | `mytool order list \| jq .` succeeds                        |
+| [No prompts](/docs/cli-design/safety-rails) when input isn't a terminal                        | A hidden question stops the task                                   | `mytool order cancel ord_1 < /dev/null` returns immediately |
+| [Documented exit codes and JSON errors](/docs/error-handling/cli-errors)                       | It can tell a typing mistake from a missing record or a lost login | A bad flag and a missing ID give different codes            |
+| [Commands that describe themselves](/docs/cli-design/schema-introspection)                     | Its training data may describe an older version of your tool       | `mytool describe` lists every command, flag and type        |
+| [A dry run](/docs/cli-design/safety-rails) on every command that changes something             | It can see the effect, or show a person, before acting             | `--dry-run` reports what would change and changes nothing   |
+| [Small results by default](/docs/cli-design/context-window-discipline), and a choice of fields | Everything printed takes up space in its context window            | A list returns a few fields and says whether there are more |
+| [Consistent names](/docs/cli-design/command-structure), such as `order list`, `order cancel`   | It can guess the next command from the last one                    | The same verbs work on every resource                       |
+| [Strict input checks](/docs/cli-design/input-hardening)                                        | It will sometimes invent a plausible ID or path                    | `../` in an ID is refused before any request is sent        |
+
+Only two exit codes mean the same thing everywhere: 0 for success and anything else for failure. The rest are yours to define, so publish them. GitHub's CLI, for example, [documents](https://cli.github.com/manual/gh_help_exit-codes) 1 for failure, 2 for cancelled and 4 when a login is needed. This guide uses 1 for failure, 2 for incorrect use, 3 for not found, 4 for permission denied and 5 for a conflict.
+
+## A working example
+
+This is a complete CLI in one file with no dependencies. Save it as `shop.mjs` and run it with Node.js (tested on version 24). It keeps two orders in memory, so nothing you cancel is saved.
+
+```js
+import { parseArgs } from "node:util";
+
+// Stands in for your API.
+const orders = [
+  { id: "ord_101", status: "open", total: 4200, customer: "cus_7", note: null },
+  { id: "ord_102", status: "shipped", total: 1850, customer: "cus_9", note: null },
+];
+
+const commands = {
+  "order list": { flags: { fields: "comma-separated field names", limit: "integer, default 20" } },
+  "order cancel": { args: ["id"], flags: { "dry-run": "boolean", yes: "boolean" } },
+  describe: { flags: {} },
+};
+
+const print = (data) => process.stdout.write(`${JSON.stringify(data)}\n`);
+
+function fail(exitCode, error, message, suggestions) {
+  process.stderr.write(`${JSON.stringify({ error, message, suggestions })}\n`);
+  process.exit(exitCode);
+}
+
+let input;
+try {
+  input = parseArgs({
+    allowPositionals: true,
+    options: {
+      "dry-run": { type: "boolean" },
+      fields: { type: "string" },
+      limit: { type: "string", default: "20" },
+      yes: { type: "boolean" },
+    },
+  });
+} catch (cause) {
+  fail(2, "invalid_flag", cause.message, ["shop describe"]);
+}
+
+const { positionals, values } = input;
+const [noun, verb, id] = positionals;
+
+if (noun === "describe") {
+  print({ commands, exit_codes: { 0: "success", 2: "usage", 3: "not found", 5: "conflict" } });
+} else if (noun === "order" && verb === "list") {
+  const limit = Number(values.limit);
+  if (!Number.isInteger(limit) || limit < 1) {
+    fail(2, "invalid_limit", "--limit must be a whole number above 0", [
+      "shop order list --limit 20",
+    ]);
+  }
+  const fields = values.fields?.split(",") ?? ["id", "status", "total"];
+  const unknown = fields.filter((field) => !Object.hasOwn(orders[0], field));
+  if (unknown.length > 0) {
+    fail(2, "unknown_field", `No such field: ${unknown.join(", ")}`, [
+      `shop order list --fields ${Object.keys(orders[0]).join(",")}`,
+    ]);
+  }
+  const page = orders.slice(0, limit);
+  print({
+    items: page.map((order) => Object.fromEntries(fields.map((field) => [field, order[field]]))),
+    has_more: orders.length > page.length,
+  });
+} else if (noun === "order" && verb === "cancel") {
+  if (!id) {
+    fail(2, "missing_argument", "order cancel needs an order ID", [
+      "shop order list --fields id,status",
+    ]);
+  }
+  const order = orders.find((candidate) => candidate.id === id);
+  if (!order) {
+    fail(3, "order_not_found", `No order with ID ${id}`, ["shop order list --fields id,status"]);
+  }
+  if (order.status !== "open") {
+    fail(5, "order_not_open", `${id} is ${order.status}, so it can't be cancelled`, []);
+  }
+  if (values["dry-run"]) {
+    print({ dry_run: true, would_cancel: [id], refund_total: order.total });
+  } else if (values.yes) {
+    order.status = "cancelled";
+    print({ id, status: order.status });
+  } else {
+    fail(2, "confirmation_required", `Cancelling ${id} refunds ${order.total}`, [
+      `shop order cancel ${id} --dry-run`,
+      `shop order cancel ${id} --yes`,
+    ]);
+  }
+} else {
+  fail(2, "unknown_command", `Unknown command: ${positionals.join(" ")}`, ["shop describe"]);
+}
+```
+
+A list returns three fields per order, not the whole record:
+
+```sh
+$ node shop.mjs order list
+{"items":[{"id":"ord_101","status":"open","total":4200},{"id":"ord_102","status":"shipped","total":1850}],"has_more":false}
+```
+
+Cancelling without confirmation fails at once, with exit code 2 and the two commands that would move the task on:
+
+```sh
+$ node shop.mjs order cancel ord_101
+{"error":"confirmation_required","message":"Cancelling ord_101 refunds 4200","suggestions":["shop order cancel ord_101 --dry-run","shop order cancel ord_101 --yes"]}
+
+$ node shop.mjs order cancel ord_101 --dry-run
+{"dry_run":true,"would_cancel":["ord_101"],"refund_total":4200}
+```
+
+A request that can't succeed says why. This one exits with code 5, so the agent knows that trying again won't help:
+
+```sh
+$ node shop.mjs order cancel ord_102 --yes
+{"error":"order_not_open","message":"ord_102 is shipped, so it can't be cancelled","suggestions":[]}
+```
+
+The example always prints JSON to stay short. A real tool would also print a table when a person runs it in a terminal; see [how to detect that](/docs/cli-design/machine-readable-output#tty-detection).
+
+## Should JSON be the default?
+
+Published advice differs. GitHub's CLI prints text by default and returns JSON when you pass `--json` with [a list of fields](https://cli.github.com/manual/gh_help_formatting). Joel Hooks argues for [JSON always](https://joelclaw.com/cli-design-for-ai-agents), with no flag, because people can pipe it through `jq`.
+
+If people use your tool too, print text in a terminal, switch to JSON when the output is piped, and accept `--json` to ask for it anywhere. If only agents and scripts use it, always return JSON.
+
+## CLI or MCP server?
+
+A CLI suits coding agents, which already have a shell, and work that goes into scripts or CI. An [MCP server](/docs/mcp-servers) suits assistants with no shell, and products where each customer signs in with their own account. If you have both kinds of user, offer both on top of the same API so the rules and permissions match. Arcjet, a security company, describes its [CLI and MCP server](https://arcjet.com/blog/designing-a-cli-for-ai-agents) as two clients for the same platform.
+
+Agents can also write code that calls a CLI many times and returns only the answer. [Code execution](/docs/mcp-servers/code-execution) covers what that needs from your tool.
+
+## How to improve a CLI you already have
+
+Work in this order. Each step is useful even if you stop there.
+
+1. Add `--json` to every command, and send progress and warnings to stderr.
+2. Make every command finish without a prompt when input isn't a terminal. Return an error that names the missing flag.
+3. Give each kind of failure its own exit code and a stable error name.
+4. Add `--dry-run` to every command that changes data, and require `--yes` to go ahead without a prompt.
+5. Add `--fields` and a default limit to every list.
+6. Add `describe`, or `--help --json`, generated from the same definitions your parser uses.
+7. Ship [an AGENTS.md or a skill](/docs/cli-design/agent-knowledge-packaging) with the rules an agent can't work out for itself, such as "run a dry run before deleting".
+
+Treat command names, flags and JSON fields as a public API once agents use them. Adding is safe. Renaming or removing breaks scripts, skills and saved instructions that you can't see.
+
+## How to test a CLI with an agent
+
+Start with checks that need no agent. Replace `mytool` with your own command:
+
+```sh
+mytool order list --json | jq .             # valid JSON and nothing else
+mytool order list --json 2>/dev/null | jq . # still valid with stderr hidden
+mytool order cancel ord_1 < /dev/null       # returns at once, never waits
+mytool order get no_such_id; echo $?        # not 0, and not the same as a bad flag
+mytool order list --no-such-flag; echo $?   # the code for incorrect use
+```
+
+Then give a coding agent a real task, such as "cancel the open order for customer 7", with the tool installed and no other instructions. Read the transcript. Wrong guesses at flags point to missing descriptions, and repeated calls point to unclear errors or results that are too large.
+
+To compare versions, [score the CLI from 0 to 21](/docs/cli-design/cli-scale) on seven measures. That page includes a worked example using the Stripe CLI.
+
+## Each part in detail
 
 <TextGrid>
 
-- [Command Structure](/docs/cli-design/command-structure) - Shape commands around stable resources and verbs.
-- [Machine-Readable Output](/docs/cli-design/machine-readable-output) - Return parseable JSON, not terminal-only formatting.
-- [Raw Payload Input](/docs/cli-design/raw-payload-input) - Accept files or stdin for complex structured input.
-- [Schema Introspection](/docs/cli-design/schema-introspection) - Let agents discover commands and options programmatically.
-- [Context Window Discipline](/docs/cli-design/context-window-discipline) - Keep help, logs, and results compact.
-- [Input Hardening](/docs/cli-design/input-hardening) - Reject malformed arguments with actionable errors.
-- [Safety Rails](/docs/cli-design/safety-rails) - Support dry runs, confirmations, and non-interactive execution.
-- [Agent Knowledge Packaging](/docs/cli-design/agent-knowledge-packaging) - Ship command guidance agents can retrieve.
-- [CLI Scale](/docs/cli-design/cli-scale) - Score a CLI against the seven-axis agent-readiness framework.
-
-</TextGrid>
-
-## Related
-
-<TextGrid>
-
-- [Error Handling: CLI Errors](/docs/error-handling/cli-errors) - Structured failures and stable exit codes.
-- [Tool Design](/docs/tool-design) - Use when commands become model-callable tools.
-- [Context Files](/docs/context-files) - Document canonical commands for coding agents.
-- [Testing](/docs/testing) - Add contract tests for CLI output and failure modes.
+- [Command structure](/docs/cli-design/command-structure) - Name commands so an agent can predict them.
+- [Machine-readable output](/docs/cli-design/machine-readable-output) - Return JSON and keep progress messages out of it.
+- [Raw payload input](/docs/cli-design/raw-payload-input) - Accept the API's own JSON from a flag or stdin.
+- [Schema introspection](/docs/cli-design/schema-introspection) - Let agents ask for commands, flags and types.
+- [Context window discipline](/docs/cli-design/context-window-discipline) - Keep help, logs and results small.
+- [Input hardening](/docs/cli-design/input-hardening) - Refuse invented IDs and unsafe paths.
+- [Safety rails](/docs/cli-design/safety-rails) - Add dry runs and confirmations that never hang.
+- [Agent knowledge packaging](/docs/cli-design/agent-knowledge-packaging) - Ship instructions with the tool.
+- [CLI scale](/docs/cli-design/cli-scale) - Score a CLI on seven measures.
+- [CLI errors](/docs/error-handling/cli-errors) - Design exit codes and error objects.
 
 </TextGrid>

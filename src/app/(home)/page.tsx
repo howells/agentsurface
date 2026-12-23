@@ -13,7 +13,7 @@ import { guideSource, readingMinutes } from "@/lib/guide-source";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/", types: { "text/markdown": "/index.md" } },
-  title: "Make your website and app work with AI agents",
+  title: homepageCopy.searchTitle,
   description: homepageCopy.description,
 };
 

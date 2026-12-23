@@ -37,6 +37,7 @@ export async function generateMetadata(props: { params: Promise<{ area: string }
     notFound();
   }
 
+  const title = page.data.searchTitle ?? page.data.title;
   const ogImage = `/og/${encodeURIComponent(page.data.title)}`;
 
   return {
@@ -48,14 +49,14 @@ export async function generateMetadata(props: { params: Promise<{ area: string }
     openGraph: {
       description: page.data.description,
       images: [{ url: ogImage, width: 1200, height: 630 }],
-      title: page.data.title,
+      title,
     },
-    title: page.data.title,
+    title,
     twitter: {
       card: "summary_large_image",
       description: page.data.description,
       images: [ogImage],
-      title: page.data.title,
+      title,
     },
   };
 }

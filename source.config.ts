@@ -20,6 +20,11 @@ const filterPresentationalElements = (node: { type: string; name?: string | null
   return true;
 };
 
+// `title` is the page heading and its sidebar label, so it stays short. `searchTitle`
+// replaces it in the browser tab, search results and share cards, where the page
+// has no surrounding section to say what it is about.
+const searchTitle = z.string().max(60).optional();
+
 export const docs = defineDocs({
   dir: "src/content/docs",
   docs: {
@@ -34,6 +39,7 @@ export const docs = defineDocs({
     // optional freshness stamp. YAML parses an unquoted `2026-07-06` into a
     // `Date`, so normalize that back to a `YYYY-MM-DD` string before validating.
     schema: frontmatterSchema.extend({
+      searchTitle,
       lastVerified: z
         .preprocess(
           (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value),
@@ -56,6 +62,7 @@ export const guide = defineDocs({
     },
     lastModified: true,
     schema: frontmatterSchema.extend({
+      searchTitle,
       // Must match a homepage-guide.ts stage id, so the essay and its
       // recommendations list stay in sync.
       area: z.enum(guideStageIds),

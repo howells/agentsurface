@@ -4,7 +4,7 @@
  */
 export const homepageCopy = {
   description:
-    "A practical guide to agent-ready websites and apps. Explore discovery, understanding, connections, permissions, usability, reliability, payments, and measurement, with clear recommendations and detailed implementation docs.",
+    "A practical guide to making your website, app, API or CLI work with AI agents: what to do first, why it matters, and detailed docs for building each part.",
   eyebrow: "A practical guide to agent-ready products",
   glossary: {
     heading: "The language of agents",
@@ -28,6 +28,8 @@ export const homepageCopy = {
       { href: "/glossary", label: "Explore the glossary" },
     ],
   },
+  // The title without its full stop, for the browser tab, search results and share cards.
+  searchTitle: "Make your website and app work with AI agents",
   skill: {
     body: "Install the Surface skill to apply this guidance to your codebase: explain a topic, assess what exists, or turn the findings into an implementation plan.",
     command: "npx skills add https://github.com/howells/agentsurface",
