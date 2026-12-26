@@ -26,7 +26,7 @@ Each of these improved results in at least one study. The figures belong to that
 | [Pause before an action that can't be undone](/docs/tool-design/human-approval)                                | Damage fell by [up to 74%](https://arxiv.org/abs/2609.32616) when agents were wrongly told their work was broken.                                                                                                                               | One kind of failure                                                                           |
 | [Make pages accessible](/docs/agentic-ui/browser-agent-accessibility)                                          | On the site with the most problems, agents finished [96% of tasks](https://www.prnewswire.com/news-releases/audioeye-study-finds-up-to-68-drop-in-ai-agent-task-completion-on-inaccessible-websites-302888585.html) with fixes and 31% without. | Run by a company that sells accessibility fixes. It doesn't give an average for all six sites |
 
-We also ran [a small test of our own](/docs/cli-design/agent-test) on command-line tools. A [`--dry-run`](/docs/cli-design/safety-rails) option stopped agents starting real cancellations to see what would happen. It didn't help them finish more tasks, because they finished every one either way.
+We also ran [a small test of our own](/docs/cli-design/agent-test) on command-line tools. Asked for a refund estimate, agents used [`--dry-run`](/docs/cli-design/safety-rails) in all ten runs where it was available. Without it, three runs started a cancellation and declined at the prompt. Both tools passed every task.
 
 ## Mixed results
 

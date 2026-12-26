@@ -16,7 +16,7 @@
     "postinstall": "fumadocs-mdx",
     "prepare": "husky",
     "start": "next start",
-    "test": "node scripts/check-docs-integrity.mjs && node scripts/runtime-contracts.mjs",
+    "test": "node scripts/check-docs-integrity.mjs && vitest run scripts/template-contracts.test.mjs --maxWorkers=1 --fsModuleCache && node scripts/runtime-contracts.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

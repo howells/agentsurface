@@ -32,8 +32,8 @@ Dimension 3: whether the product exposes an MCP server, and how well.
   cursor pagination on lists; progress on long operations; `InMemoryTransport`
   tests; no deprecated roots, sampling, or logging in new designs.
 
-Not scored: resources, prompts, Tasks, a second transport, a Server Card, or
-having few tools. A small, clear server can score 3. Don't rely on the client to
+Not scored: resources, prompts, Tasks, a second transport, a Server Card or
+the total catalogue size. Level 2 counts the tools shown at once. Don't rely on the client to
 ask before a destructive call: 32 of 41 popular hosts and SDKs have no approval
 step by default (arXiv 2611.02527).
 
@@ -217,6 +217,9 @@ validates no `Origin` or `Host`: put both in front of it.
 - `InMemoryTransport.createLinkedPair()` from `@modelcontextprotocol/server`,
   `Client` from `@modelcontextprotocol/client` (v1 imported both from
   `@modelcontextprotocol/sdk`). Take both halves from one import.
+- For a strict 2026-07-28 stdio server, use
+  `{ versionNegotiation: { mode: { pin: "2026-07-28" } } }` as the second
+  `Client` argument. Test the real transport as well as the in-memory handlers.
 - Against the deployed URL, because in-memory tests skip transport, headers,
   CORS and auth: `server/discover` answers; every request works with no prior
   state and an unsupported version is rejected; `Mcp-Method`/`Mcp-Name` match

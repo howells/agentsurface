@@ -194,7 +194,7 @@ Open the [Pattern Studio](/patterns) to see a complete Runtime UI Agent Bridge r
 
 - Every studio control — the Preset radio group, Kind selector, Direction segmented control, 14 Bridget Riley parameter sliders, Shuffle, and confirmed Reset/Download actions — is built with `@ui-sdk/react` primitives wired to `createAgent()`.
 - `registerTools(agent, { allow: (step) => !step.confirm })` publishes `snapshot`, `query`, and `act` via WebMCP alongside the site-wide `search_docs` and `get_page` tools in `DocumentationTools`.
-- The studio's own **Runtime UI Agent Bridge** panel is wrapped in `data-agent-hidden` so its preview buttons stay out of `agent.snapshot()`, and lets visitors in any browser stage multi-parameter presets via `stageChanges`, inspect the live `before → value` diff and `snapshot()` JSON, and either keep or revert every control cleanly.
+- The studio's own **Runtime UI Agent Bridge** panel is wrapped in `data-agent-hidden` so its preview buttons stay out of `agent.snapshot()`, and lets visitors in any browser stage multi-parameter presets via `stageChanges`, inspect the live `before → value` diff and `snapshot()` JSON, and keep or revert the applied changes. The panel reports any steps the bridge skipped or couldn't restore.
 
 ## Failure Modes
 

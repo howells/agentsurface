@@ -20,8 +20,8 @@
  * - [ ] Define tool input generators for your domain (fast-check Arbitraries)
  * - [ ] Tune MAX_CALLS_PER_TOOL (default: 10 property-based calls)
  * - [ ] Configure latency thresholds
- * - [ ] Pass any credentials the server needs through its own environment variables
- * - [ ] Run in CI: `vitest run mcp-test-harness.ts`
+ * - [ ] Add only the environment variables your isolated test server needs to transport.env
+ * - [ ] Save as mcp-harness.test.ts and run `vitest run mcp-harness.test.ts`
  *
  * **Environment variables:**
  * - `MCP_SERVER_COMMAND` - How to spawn your server (e.g., node bin/server.js)
@@ -75,13 +75,13 @@ async function connect(): Promise<Client> {
   const transport = new StdioClientTransport({
     args: ["-c", MCP_SERVER_COMMAND!],
     command: "sh",
-    env: { ...process.env, MCP_DEBUG: "1" } as Record<string, string>,
+    env: { MCP_DEBUG: "1" },
   });
 
-  const newClient = new Client({
-    name: "test-client",
-    version: "1.0.0",
-  });
+  const newClient = new Client(
+    { name: "test-client", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
 
   await newClient.connect(transport);
   return newClient;
@@ -133,14 +133,22 @@ function validateResponse(response: any, toolName: string): { valid: boolean; er
  * Arbitrary for one JSON Schema property. Covers enums, strings, numbers, integers and
  * booleans with their length and range bounds.
  *
- * <CUSTOMISE>: anything else (pattern, format, arrays, nested objects) throws, so add a
+ * <CUSTOMISE>: anything else (format, arrays, nested objects) throws, so add a
  * hand-written Arbitrary for that tool rather than sending inputs the schema rejects.
  */
 function propertyArbitrary(toolName: string, propName: string, prop: Record<string, any>) {
   if (Array.isArray(prop.enum)) {
     return fc.constantFrom(...prop.enum);
   }
-  if (prop.type === "string" && !prop.pattern && !prop.format) {
+  if (prop.type === "string" && !prop.format) {
+    if (prop.pattern) {
+      return fc
+        .stringMatching(new RegExp(prop.pattern))
+        .filter(
+          (value) =>
+            value.length >= (prop.minLength ?? 0) && value.length <= (prop.maxLength ?? Infinity),
+        );
+    }
     return fc.string({ maxLength: prop.maxLength, minLength: prop.minLength ?? 0 });
   }
   if (prop.type === "integer") {
@@ -272,7 +280,7 @@ describe("MCP server test suite", () => {
           expect(toolMetrics.avg_latency_ms).toBeLessThan(5000); // < 5s avg
 
           // Store metrics for summary
-          MCPTestHarness.metrics.set(tool.name, toolMetrics);
+          metrics.set(tool.name, toolMetrics);
 
           console.log(`\n${tool.name}:`);
           console.log(
@@ -286,10 +294,7 @@ describe("MCP server test suite", () => {
     });
   });
 
-  // <CUSTOMISE>: Add integration tests (tool chains). Reported as todo until written.
-  describe("tool chaining", () => {
-    it.todo("chains one tool's output into the next");
-  });
+  // <CUSTOMISE>: Add integration tests that chain one tool’s output into the next.
 
   // Summary metrics
   describe("overall metrics", () => {
@@ -298,7 +303,7 @@ describe("MCP server test suite", () => {
       let totalSuccess = 0;
       let totalLatency = 0;
 
-      for (const metric of MCPTestHarness.metrics.values()) {
+      for (const metric of metrics.values()) {
         totalCalls += metric.total_calls;
         totalSuccess += metric.successful_calls;
         totalLatency += metric.avg_latency_ms;
@@ -312,7 +317,7 @@ describe("MCP server test suite", () => {
       console.log(`\n=== Overall Metrics ===`);
       console.log(`Total calls: ${totalCalls}`);
       console.log(`Success rate: ${overallSuccessRate.toFixed(1)}%`);
-      console.log(`Avg latency: ${(totalLatency / MCPTestHarness.metrics.size).toFixed(1)}ms`);
+      console.log(`Avg latency: ${(totalLatency / metrics.size).toFixed(1)}ms`);
 
       expect(overallSuccessRate).toBeGreaterThanOrEqual(90);
     });
@@ -320,18 +325,11 @@ describe("MCP server test suite", () => {
 });
 
 /**
- * Helper class to store metrics across test runs
- */
-class MCPTestHarness {
-  static metrics = metrics;
-}
-
-/**
  * Example MCP server (src/server.ts, compiled to src/server.js):
  *
  * ```typescript
  * import { McpServer } from '@modelcontextprotocol/server';
- * import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+ * import { serveStdio } from '@modelcontextprotocol/server/stdio';
  * import { z } from 'zod';
  *
  * const server = new McpServer({ name: 'test-mcp', version: '1.0.0' });
@@ -341,20 +339,20 @@ class MCPTestHarness {
  *   inputSchema: z.object({ query: z.string().describe('Search query') }),
  *   annotations: { readOnlyHint: true },
  * }, async (args) => {
- *   // Simulate search
+ *   // Echo the input so the harness can check the transport.
  *   return { content: [{ type: 'text', text: `Results for ${args.query}` }] };
  * });
  *
- * await server.connect(new StdioServerTransport());
+ * serveStdio(() => server, { legacy: "reject" });
  * ```
  *
  * Usage:
  *
  * ```bash
  * # Test with stdio transport (default)
- * MCP_SERVER_COMMAND="node src/server.js" pnpm vitest run mcp-test-harness.ts
+ * MCP_SERVER_COMMAND="node src/server.js" pnpm vitest run mcp-harness.test.ts
  *
  * # With custom settings
- * MAX_CALLS_PER_TOOL=20 MCP_SERVER_COMMAND="npm run start:server" pnpm vitest run mcp-test-harness.ts
+ * MAX_CALLS_PER_TOOL=20 MCP_SERVER_COMMAND="npm run start:server" pnpm vitest run mcp-harness.test.ts
  * ```
  */

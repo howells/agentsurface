@@ -5,6 +5,8 @@ import type { StagedChange } from "@ui-sdk/react/history";
 
 export type PatternAgent = ReturnType<typeof createAgent>;
 
+export const allowPatternAction = (step: { confirm?: string }) => !step.confirm;
+
 let cachedAgent: PatternAgent | null = null;
 
 /**
@@ -17,7 +19,7 @@ export function getPatternAgent(): PatternAgent | null {
     return null;
   }
   cachedAgent ??= createAgent({
-    allow: (step) => !step.confirm,
+    allow: allowPatternAction,
   });
   return cachedAgent;
 }

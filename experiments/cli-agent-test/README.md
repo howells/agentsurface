@@ -17,7 +17,9 @@ Written on 23 December 2026, after two pilot runs that tested the harness and be
 
 ## Results
 
-Run on 23 December 2026. Every figure comes from `results.jsonl`, with 30 runs behind each column.
+Run on 23 December 2026. The table summarises the 120 published rows in `results.jsonl`, with 30 runs behind each column. Run `node experiments/cli-agent-test/summarise.mjs` to recalculate it without calling a model.
+
+The public file is a redacted extract. It uses `run` for the trial index, omits shell commands, answers and transcripts, and adds `readProgram` from a review of the shell commands. The observations about prompts, dry runs and environment variables come from that review. You can't recover them from the public rows alone.
 
 |                                          | Claude, ordinary | Claude, guided | DeepSeek, ordinary | DeepSeek, guided |
 | ---------------------------------------- | ---------------- | -------------- | ------------------ | ---------------- |
@@ -25,6 +27,7 @@ Run on 23 December 2026. Every figure comes from `results.jsonl`, with 30 runs b
 | Runs that opened the program file itself | 5                | 0              | 17                 | 1                |
 | Calls to the CLI, all runs               | 274              | 189            | 602                | 251              |
 | Failed calls, all runs                   | 7                | 4              | 9                  | 11               |
+| Bytes printed by the CLI, all runs       | 152,378          | 155,322        | 324,825            | 255,296          |
 | Tokens read, typical run (median)        | 23,784           | 24,101         | 39,364             | 13,316           |
 | Tokens read, all runs                    | 900,110          | 770,871        | 1,889,796          | 530,979          |
 
@@ -38,12 +41,15 @@ Run on 23 December 2026. Every figure comes from `results.jsonl`, with 30 runs b
 - One small made-up shop, six tasks and two models. The same people wrote the guide, both CLIs and the tasks.
 - DeepSeek's token saving comes from the runs that opened the program file, a large compiled binary. Among runs that didn't, the ordinary CLI used fewer tokens (median 9,784 against 13,306), though those were mostly the easier tasks.
 - "Opened the program file" was not one of the planned measures. It was noticed in the pilots and counted afterwards from the commands each agent ran.
-- After the 120 runs, `run.mjs` was changed to stop API keys reaching the agents. Only the order lookup has been run since, once for each agent and CLI. The CLIs, tasks and grading are unchanged.
+- The original runner scheduled the ordinary CLI first for every pair. On repeats two and four it grouped all ordinary runs ahead of all guided runs. We can’t rule out an effect from the order.
+- The runner now alternates the order within each pair on successive repeats. It now filters inherited environment variables and records interrupted runs separately. The published results still describe the original run. The CLIs, tasks and grading are unchanged.
 
 ## Run it
 
-Needs Node.js 24, Bun, and signed-in `claude` and `opencode` commands. It uses your own model allowance. The agents have an unrestricted shell, so use a machine or container with nothing private on it.
+Needs Node.js 24, Bun, and signed-in `claude` and `opencode` commands. It uses your own model allowance. Use an isolated machine or container with a fresh home directory and only the sign-ins needed for this test. The agents have an unrestricted shell and can read files in that home directory. Environment filtering is no sandbox.
+
+Choose a new results directory for each run. Keep it private. Raw output includes commands, answers and transcripts. A broken trial makes the runner exit with a non-zero status.
 
 ```sh
-node experiments/cli-agent-test/run.mjs /tmp/cli-agent-test 5 6
+node experiments/cli-agent-test/run.mjs /tmp/cli-agent-test 5 1
 ```

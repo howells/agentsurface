@@ -43,8 +43,8 @@ export default async function PatternsPage({
           >
             Runtime UI Agent Bridge
           </Link>{" "}
-          so visiting agents (over WebMCP) and visitors can stage and revert changes on the real
-          controls.
+          so you can preview and revert changes. In browsers with WebMCP, agents can inspect and
+          adjust the same controls.
         </PageIntro>
         <section className="page-column pb-20">
           <PatternStudio initial={initial} />

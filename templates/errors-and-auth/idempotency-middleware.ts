@@ -186,7 +186,7 @@ function unknownOutcome(): NextResponse {
  *       const claims = await verifyAccessToken(req);
  *       // Enforce current operation authorization BEFORE any replay lookup
  *       await assertAuthorized(claims, "resources:create");
- *       return `${claims.tenant_id}:${claims.sub}`;
+ *       return JSON.stringify([claims.tenant_id, claims.sub]);
  *     },
  *   },
  * );
@@ -214,8 +214,11 @@ export function withIdempotency(
 
     const route = `${req.method} ${req.nextUrl.pathname}`;
     const principal = await options.getPrincipalId(req);
-    const cacheKey = `idempotency:${principal}:${route}:${idempotencyKey}`;
-    const rawBody = await req.clone().text();
+    if (!principal.trim()) {
+      throw new Error("An authenticated principal is required for idempotency");
+    }
+    const cacheKey = `idempotency:${JSON.stringify([principal, route, idempotencyKey])}`;
+    const rawBody = new Uint8Array(await req.clone().arrayBuffer());
     // Fingerprint query string, effective mutation mode, preconditions, and body so
     // ?dry_run=true, Validate-Only: true, or a different If-Match cannot replay a real write.
     const validateOnly = req.headers.get("validate-only") ?? "";
@@ -269,18 +272,16 @@ export function withIdempotency(
     }
 
     // Keep the reservation timestamp refreshed while the handler and finalization run
-    let leaseLost = false;
+    // The final compare-and-set checks ownership even if a renewal request timed out.
     const renewal = setInterval(() => {
       client
         .eval(RENEW_SCRIPT, 1, cacheKey, owner, String(IDEMPOTENCY_TTL_SECONDS * 1000))
         .then((res) => {
           if (res !== 1) {
-            leaseLost = true;
             console.error(`idempotency ownership lost during renewal for ${cacheKey}`);
           }
         })
         .catch((error: unknown) => {
-          leaseLost = true;
           console.error(`idempotency lease renewal failed for ${cacheKey}`, error);
         });
     }, LEASE_RENEW_MS);
@@ -309,10 +310,6 @@ export function withIdempotency(
           console.error(`idempotency key release failed for ${cacheKey}`, error);
         }
         return response;
-      }
-
-      if (leaseLost) {
-        return unknownOutcome();
       }
 
       // Record every outcome, failures included, so a retry gets the same answer
@@ -367,7 +364,7 @@ export function withIdempotency(
  * 1. Agent generates a random key once per logical operation: `crypto.randomUUID()`
  * 2. Includes it on every attempt: `headers: { 'Idempotency-Key': `"${key}"` }`
  * 3. On 409, 429 or 503, waits and retries with the same key
- * 4. On 422 (key reused with a different request), generates a new key
+ * 4. On 422, checks the original request and outcome before starting a different operation
  * 5. On an outcome-unknown 500, checks the resource's state before deciding
  *    whether to send the operation again under a new key
  */

@@ -36,10 +36,12 @@ Use delta scorecards to:
 3. Plan next priorities (address remaining high-severity issues)
 4. Communicate progress to stakeholders
 
+Compare only complete audits of the same dimensions under the [same rubric](/docs/scoring/rubric). The rules changed on 23 December 2026. Re-score older revisions if the rubric date differs or is missing. If a dimension failed, re-run it. If applicability changed, report that change separately.
+
 ## TypeScript Function
 
 ```typescript
-import { Scorecard } from "./scorecard-schema";
+import type { Scorecard } from "./scorecard-schema";
 
 interface DeltaDimension {
   name: string;
@@ -68,7 +70,6 @@ interface DeltaScorecard {
   overallDelta: number; // raw points
   scaledDelta: number; // points on the 0-30 scale
   clustersApproached: string[];
-  warnings: string[]; // reasons the two snapshots may not be comparable
 }
 
 /**
@@ -81,11 +82,8 @@ export function deltaScorecard(before: Scorecard, after: Scorecard): DeltaScorec
     throw new Error(`Project mismatch: ${before.project.name} vs ${after.project.name}`);
   }
 
-  // Snapshots are only comparable under the same rubric. If you log a rubric version
-  // (see Calibration), compare it here as well.
-  const warnings: string[] = [];
-  if (before.version !== after.version) {
-    warnings.push(`Scorecard version changed: ${before.version} vs ${after.version}`);
+  if (before.rubricDate !== "2026-12-23" || after.rubricDate !== before.rubricDate) {
+    throw new Error("Re-score both revisions with the same current rubric");
   }
 
   // Dimension deltas
@@ -98,9 +96,13 @@ export function deltaScorecard(before: Scorecard, after: Scorecard): DeltaScorec
     const scoreBefore = dimBefore.score;
     const scoreAfter = dimAfter.score;
 
-    // An N/A transition is not a zero change; flag it instead of hiding it
+    if (dimBefore.status === "failed" || dimAfter.status === "failed") {
+      throw new Error(`Re-run the failed assessment of ${dimBefore.name}`);
+    }
     if ((scoreBefore === null) !== (scoreAfter === null)) {
-      warnings.push(`${dimBefore.name}: applicability changed (N/A on one side only)`);
+      throw new Error(
+        `${dimBefore.name}: applicability changed. Compare individual scores instead.`,
+      );
     }
     const delta = scoreBefore === null || scoreAfter === null ? 0 : scoreAfter - scoreBefore;
 
@@ -123,11 +125,6 @@ export function deltaScorecard(before: Scorecard, after: Scorecard): DeltaScorec
   const maxAfter = after.overall.maxApplicable;
   const overallDelta = totalAfter - totalBefore;
   const scaledDelta = after.overall.scaledScore - before.overall.scaledScore;
-
-  // A raw difference is only comparable when the same dimensions applied
-  if (maxBefore !== maxAfter) {
-    warnings.push(`Applicable maximum changed: ${maxBefore} vs ${maxAfter}; compare scaled scores`);
-  }
 
   // Cluster impact: clusters with a before-finding whose stable ID no longer appears after.
   // An absent ID is a lead, not proof; confirm it against the dimension delta and the re-audit evidence.
@@ -152,7 +149,6 @@ export function deltaScorecard(before: Scorecard, after: Scorecard): DeltaScorec
     overallDelta,
     scaledDelta,
     clustersApproached,
-    warnings,
   };
 }
 
@@ -191,12 +187,6 @@ export function formatDeltaScorecard(delta: DeltaScorecard): string {
   );
   lines.push("");
 
-  if (delta.warnings.length > 0) {
-    lines.push("  Comparability warnings:");
-    delta.warnings.forEach((w) => lines.push(`    ! ${w}`));
-    lines.push("");
-  }
-
   if (delta.clustersApproached.length > 0) {
     lines.push(`  Clusters tackled:`);
     delta.clustersApproached.forEach((c) => {
@@ -215,13 +205,13 @@ export function formatDeltaScorecard(delta: DeltaScorecard): string {
 
 ### Before Scorecard
 
-Project: `acme-api` audited on 2026-03-15
+Project: `acme-api` audited on 2026-12-24
 
 ```
 API Surface:        0/3 (no OpenAPI)
 CLI Design:         N/A
 MCP Server:         0/3 (no MCP)
-Discovery & AEO:    1/3 (AGENTS.md only)
+Discovery & AEO:    1/3 (sitemap only)
 Authentication:     1/3 (API keys only)
 Error Handling:     0/3 (generic HTTP)
 Tool Design:        0/3 (no tool definitions)
@@ -264,14 +254,18 @@ Following the transformation plan, the team:
    - A rule for choosing between similar tools
    - Allowed values as enums
 
-6. **Wrote agent tests** (2 hours)
+6. **Published the API link and updated AGENTS.md** (1 hour)
+   - Linked the spec from accessible, crawlable docs and checked the sitemap
+   - Wrote the project commands, test instructions and permission boundaries
+
+7. **Wrote agent tests** (2 hours)
    - Tool selection tests
    - Error recovery tests
    - Multi-step flow tests
 
 ### After Scorecard
 
-Project: `acme-api` audited on 2026-04-17
+Project: `acme-api` audited on 2026-12-25
 
 ```
 API Surface:        2/3 (rules in the schema, responses not checked against it)
@@ -292,8 +286,12 @@ Rating: Agent-ready
 ### Delta Computation
 
 ```typescript
-const before = JSON.parse(fs.readFileSync("scorecard-2026-03-15.json", "utf-8"));
-const after = JSON.parse(fs.readFileSync("scorecard-2026-04-17.json", "utf-8"));
+import { readFileSync } from "node:fs";
+import { Scorecard } from "./scorecard-schema";
+import { deltaScorecard, formatDeltaScorecard } from "./delta";
+
+const before = Scorecard.parse(JSON.parse(readFileSync("scorecard-2026-12-24.json", "utf-8")));
+const after = Scorecard.parse(JSON.parse(readFileSync("scorecard-2026-12-25.json", "utf-8")));
 
 const delta = deltaScorecard(before, after);
 console.log(formatDeltaScorecard(delta));
@@ -352,7 +350,7 @@ Output:
 **Overall:**
 
 - **Rating upgraded**: Human-only → Agent-ready (crossed the 15-point threshold)
-- **Score improvement**: +14 raw points (4 → 21 on the 0-30 scale) in 13.5 hours of work
+- **Score improvement**: +14 raw points (4 → 21 on the 0-30 scale) in 14.5 hours of work
 - **What it doesn't show**: whether agents now finish more tasks. Run the same tasks before and after to find out
 
 ## Next Steps

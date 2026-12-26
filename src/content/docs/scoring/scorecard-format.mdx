@@ -77,70 +77,102 @@ const FindingCluster = z.object({
   dependencies: z.array(z.string()).describe("Other cluster names to complete first"),
 });
 
-const Dimension = z.object({
-  name: DimensionName,
-  status: z
-    .enum(["scored", "not-applicable", "failed"])
-    .optional()
-    .describe("Omitted means scored, or not-applicable when score is null"),
-  score: z.number().int().min(0).max(3).nullable().describe("null if N/A or failed"),
-  confidence: ConfidenceLevel.nullable().describe("null if N/A or failed"),
-  evidence: z.array(EvidenceItem),
-  findings: z.array(z.string()).describe("Finding IDs referencing FindingCluster.findings"),
-  notes: z.string().optional(),
-});
+const Dimension = z
+  .object({
+    name: DimensionName,
+    status: z
+      .enum(["scored", "not-applicable", "failed"])
+      .optional()
+      .describe("Omitted means scored, or not-applicable when score is null"),
+    score: z.number().int().min(0).max(3).nullable().describe("null if N/A or failed"),
+    confidence: ConfidenceLevel.nullable().describe("null if N/A or failed"),
+    evidence: z.array(EvidenceItem),
+    findings: z.array(z.string()).describe("Finding IDs referencing FindingCluster.findings"),
+    notes: z.string().optional(),
+  })
+  .refine((d) => {
+    const scored = d.status === "scored" || (d.status === undefined && d.score !== null);
+    return scored === (d.score !== null) && scored === (d.confidence !== null);
+  }, "Only scored dimensions have a score and confidence");
 
 const OverallRating = z.enum(["human-only", "agent-tolerant", "agent-ready", "agent-first"]);
 
-const Scorecard = z.object({
-  version: z.literal("1.0"),
-  project: z.object({
-    name: z.string(),
-    repository: z.string().url().optional(),
-    description: z.string().optional(),
-  }),
-  date: z.string().datetime().describe("ISO 8601, e.g., 2026-04-17T15:30:00Z"),
-  auditor: z.string().optional(),
-  dimensions: z.array(Dimension).length(10),
-  findingClusters: z.array(FindingCluster),
-  overall: z.object({
-    rawScore: z.number().int().min(0).max(30),
-    maxApplicable: z.number().int().min(1).max(30),
-    scaledScore: z
-      .number()
-      .int()
-      .min(0)
-      .max(30)
-      .describe("Raw score scaled to 30 after excluding N/A dimensions"),
-    rating: OverallRating,
-    percentile: z.number().min(0).max(100).optional(),
-  }),
-  trend: z
-    .object({
-      previousDate: z.string().datetime().optional(),
-      previousScore: z.number().int().optional(),
-      delta: z.number().int().optional(),
-      status: z.enum(["improved", "stable", "regressed"]).optional(),
-    })
-    .optional(),
-});
+export const Scorecard = z
+  .object({
+    version: z.literal("1.0"),
+    rubricDate: z.literal("2026-12-23"),
+    project: z.object({
+      name: z.string(),
+      repository: z.string().url().optional(),
+      description: z.string().optional(),
+    }),
+    date: z.string().datetime().describe("ISO 8601, e.g., 2026-12-25T15:30:00Z"),
+    auditor: z.string().optional(),
+    dimensions: z.array(Dimension).length(10),
+    findingClusters: z.array(FindingCluster),
+    overall: z.object({
+      rawScore: z.number().int().min(0).max(30),
+      maxApplicable: z.number().int().min(1).max(30),
+      scaledScore: z
+        .number()
+        .int()
+        .min(0)
+        .max(30)
+        .describe("Raw score scaled to 30 after excluding N/A dimensions"),
+      rating: OverallRating,
+      percentile: z.number().min(0).max(100).optional(),
+    }),
+    trend: z
+      .object({
+        previousDate: z.string().datetime().optional(),
+        previousScore: z.number().int().optional(),
+        delta: z.number().int().optional(),
+        status: z.enum(["improved", "stable", "regressed"]).optional(),
+      })
+      .optional(),
+  })
+  .refine(({ dimensions, overall, trend }) => {
+    if (new Set(dimensions.map((d) => d.name)).size !== 10) return false;
+    if (trend && dimensions.some((d) => d.status === "failed")) return false;
+    const raw = dimensions.reduce((sum, d) => sum + (d.score ?? 0), 0);
+    const max = dimensions.filter((d) => d.score !== null).length * 3;
+    const scaled = Math.round((raw / max) * 30);
+    const rating =
+      scaled < 8
+        ? "human-only"
+        : scaled < 15
+          ? "agent-tolerant"
+          : scaled < 23
+            ? "agent-ready"
+            : "agent-first";
+    return (
+      overall.rawScore === raw &&
+      overall.maxApplicable === max &&
+      overall.scaledScore === scaled &&
+      overall.rating === rating
+    );
+  }, "Check dimension names, failed assessments and totals");
 
 export type Scorecard = z.infer<typeof Scorecard>;
+export type Finding = z.infer<typeof Finding>;
 ```
 
-A dimension that could not be scored (the scorer crashed, timed out or lacked access) has `status: "failed"` with a null score. Failed dimensions are excluded from `rawScore` and `maxApplicable` like N/A ones, but they are not N/A: say so in `notes` and re-run them. If no dimension could be scored, the overall score is unavailable: report the run as failed instead of emitting a scorecard, since `maxApplicable` would be zero. `status` is an optional, additive field, so version 1.0 scorecards without it remain valid.
+A dimension that could not be scored (the scorer crashed, timed out or lacked access) has `status: "failed"` with a null score. Failed dimensions are excluded from `rawScore` and `maxApplicable` like N/A ones, but they are not N/A: say so in `notes` and re-run them. If no dimension could be scored, the overall score is unavailable: report the run as failed instead of emitting a scorecard, since `maxApplicable` would be zero. Omit `trend` when any dimension failed.
+
+`version` describes the JSON format. `rubricDate` identifies the scoring rules. Only compare audits that use the same rules and cover the same dimensions. If an audit uses older rules or has no rubric date, score that project revision again. Both `previousScore` and `delta` use the scaled score out of 30.
 
 ## Example Scorecard
 
 ```json
 {
   "version": "1.0",
+  "rubricDate": "2026-12-23",
   "project": {
     "name": "acme-widgets",
     "repository": "https://github.com/acme/widgets-api",
     "description": "Customer-facing REST API for SaaS platform"
   },
-  "date": "2026-06-10T15:30:00Z",
+  "date": "2026-12-25T15:30:00Z",
   "auditor": "surface@1.2.0",
   "dimensions": [
     {
@@ -206,9 +238,9 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
       "evidence": [
         {
           "type": "file",
-          "description": "AGENTS.md",
-          "location": "AGENTS.md (repo root)",
-          "result": "45 lines, covers commands and conventions"
+          "description": "Sitemap",
+          "location": "public/sitemap.xml",
+          "result": "Lists the public docs but has no API reference link"
         },
         {
           "type": "glob",
@@ -385,7 +417,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "id": "tools-weak-descriptions",
           "what": "tools/search-users.ts:1–20: Tool description says 'Search for users' but not which fields it searches or when to use it",
           "why": "Agents use tool descriptions as prompts. Terse descriptions lead to incorrect tool selection.",
-          "fix": "Rewrite descriptions to include: when to use, when NOT to use, required parameters, return type. Target 30-50 words.",
+          "fix": "Explain when to choose each tool and what it returns. Put every allowed value in its input schema.",
           "dimension": "tool-design",
           "currentScore": 1,
           "targetScore": 2,
@@ -412,7 +444,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "severity": "medium"
         }
       ],
-      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish /.well-known/api-catalog (30 min). This cluster improves tool discoverability score from 1→2 across three dimensions.",
+      "suggestedApproach": "Start with tool descriptions (1 hour). Add MCP server (4 hours). Publish /.well-known/api-catalog (30 min). Recheck each of the three dimensions against its own criteria.",
       "dependencies": []
     },
     {
@@ -433,7 +465,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
           "id": "testing-error-recovery-missing",
           "what": "tests/: No error recovery tests. grep 'retry' returns 2 matches (minimal).",
           "why": "Without tests, error recovery logic regresses. Agents depend on consistent behavior.",
-          "fix": "Add tests for: rate limit → retry, validation error → no retry, timeout → retry. Cover multi-step recovery.",
+          "fix": "Add tests for: rate limit → retry, validation error → no retry, timeout → look up the outcome before retrying. Cover multi-step recovery.",
           "dimension": "testing",
           "currentScore": 1,
           "targetScore": 2,
@@ -448,13 +480,12 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
     "rawScore": 11,
     "maxApplicable": 24,
     "scaledScore": 14,
-    "rating": "agent-tolerant",
-    "percentile": 35
+    "rating": "agent-tolerant"
   },
   "trend": {
-    "previousDate": "2026-05-01T10:00:00Z",
+    "previousDate": "2026-12-23T18:00:00Z",
     "previousScore": 8,
-    "delta": 3,
+    "delta": 6,
     "status": "improved"
   }
 }
@@ -463,7 +494,7 @@ A dimension that could not be scored (the scorer crashed, timed out or lacked ac
 ## Parsing the Scorecard in Code
 
 ```typescript
-import { Scorecard } from "./scorecard-schema";
+import { Scorecard, type Finding } from "./scorecard-schema";
 
 async function loadScorecard(filePath: string): Promise<Scorecard> {
   const raw = await Deno.readTextFile(filePath);
@@ -499,7 +530,7 @@ function findHighSeverityIssues(scorecard: Scorecard): Finding[] {
 
 ## Storage & Versioning
 
-Store scorecards wherever the audited project keeps its working records, and keep every dated snapshot so trends can be compared. The Surface skill files them on the project's issue tracker by default: the audit is an issue and each scorecard is a comment on it, so nothing is written into the repository. A project that prefers to version scorecards in git can use a layout like this:
+Store scorecards wherever the audited project keeps its working records, and keep every dated snapshot so trends can be compared. The `surface` skill reports in the reply. It files an audit on the issue tracker only when asked. A project that prefers to version scorecards in git can use a layout like this:
 
 ```
 docs/surface/scorecard-[YYYY-MM-DD].json  # Versioned snapshots

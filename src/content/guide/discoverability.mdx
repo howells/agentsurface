@@ -17,9 +17,9 @@ Start with access. `robots.txt` is a plain-text file at the root of your site th
 
 A sitemap is a file listing every page on your site and when it last changed, so an agent can find the current version of something instead of a page that moved two years ago. Pair it with redirects when pages do move: a broken link is a dead end most agents won't try twice.
 
-Identity matters more than it might sound like it should. An agent trying to work out who runs a business checks whether the company name, domain, and contact details agree across the site, and looks for the basics: an About page, a Contact page, a Privacy page. Structured data, small blocks of machine-readable information embedded in a page, commonly in a format called JSON-LD, gives the agent something firmer to check than prose copy. This is also what keeps an agent from confusing your business with a similarly named competitor, or treating a copycat as the genuine article.
+Make it easy to check who runs the site. Use the same company name, domain and contact details on your About, Contact and Privacy pages. [Structured data](/docs/discovery/structured-data) such as JSON-LD can help a shopping service match a price to a product. It's optional. Anyone can copy the markup, so it can't prove who owns a site.
 
-For product and technical documentation specifically, `llms.txt` is worth knowing about: a short index file, again plain text, listing your most important pages with a one-line description of each. Its real use is narrower than the name suggests. Coding tools and technical agents fetch it while checking whether your product can do a particular job; whether other tools read it depends on the tool, and Google says no special AI text files are needed for its AI features. See [llms.txt](/docs/discovery/llms-txt) for where it pays off and where it doesn't.
+For technical documentation, [`llms.txt`](/docs/discovery/llms-txt) is an optional index of key pages with a short description of each. Check whether the tools your customers use actually read it. In [one study](/docs/evidence#tested-with-little-or-no-benefit), 97% of these files received no requests in a month. Put working links to the most useful pages in the site itself first.
 
 ## Where to start
 

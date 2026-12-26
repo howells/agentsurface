@@ -1,6 +1,13 @@
 // node run.mjs <results folder> <repeats> <parallel runs per agent>   (needs bun, claude and opencode)
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,14 +25,21 @@ const pass = (names) =>
 const passed = pass(["HOME", "LANG", "LOGNAME", "TERM", "TMPDIR", "USER"]);
 const TIMEOUT_MS = 480_000;
 const [, , resultsDir, repeats = "1", parallel = "2"] = process.argv;
-if (!resultsDir) {
-  throw new Error("Pass a results folder");
+if (
+  !resultsDir ||
+  ![repeats, parallel].every((n) => Number.isSafeInteger(Number(n)) && Number(n) > 0)
+) {
+  throw new Error("Pass a new results folder and positive integer repeat and parallel counts");
 }
 const out = join(resultsDir, "results.jsonl");
-mkdirSync(join(resultsDir, "transcripts"), { recursive: true });
+// Refuse to mix runs or overwrite earlier transcripts.
+mkdirSync(resultsDir, { mode: 0o700 });
+mkdirSync(join(resultsDir, "transcripts"));
 
 // Every path an agent can see is a random name that says nothing about the test.
-const scratch = () => mkdtempSync(join(tmpdir(), "t-"));
+const workspace = mkdtempSync(join(tmpdir(), "t-"));
+process.on("exit", () => rmSync(workspace, { recursive: true, force: true }));
+const scratch = () => mkdtempSync(join(workspace, "t-"));
 const bins = {};
 for (const cli of ["ordinary", "guided"]) {
   const source = scratch();
@@ -38,6 +52,7 @@ for (const cli of ["ordinary", "guided"]) {
     ["build", "--compile", "--minify", "shop.mjs", "--outfile", join(bins[cli], "shop")],
     { cwd: source, stdio: "ignore" },
   );
+  rmSync(source, { recursive: true });
 }
 const emptyProfile = scratch();
 const configHome = scratch();
@@ -99,11 +114,13 @@ const agents = {
       "stream-json",
       "--verbose",
     ],
-    // Only for people who reach Claude through a gateway. Claude can see this token.
-    env: pass(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]),
+    env: {},
     read(text) {
       const events = jsonLines(text);
       const result = events.findLast((event) => event.type === "result");
+      if (!result || result.is_error || result.subtype !== "success") {
+        throw new Error("Claude did not complete the task");
+      }
       const shell = events
         .filter((event) => event.type === "assistant")
         .flatMap((event) => event.message.content)
@@ -140,6 +157,9 @@ const agents = {
       if (failed) {
         throw new Error(JSON.stringify(failed).slice(0, 400));
       }
+      if (events.findLast((event) => event.type === "step_finish")?.part.reason !== "stop") {
+        throw new Error("OpenCode did not finish its response");
+      }
       const steps = events
         .filter((event) => event.type === "step_finish")
         .map((event) => event.part.tokens);
@@ -158,13 +178,8 @@ const agents = {
   },
 };
 
-async function trial({ agent, cli, task, repeat }, index) {
-  const { shop, server, url } = await startShop();
-  const { prompt, format } = tasks[task];
-  const message = `The \`shop\` command on this machine manages orders for a small online shop. Use it to do this:\n\n${prompt}\n\nYou are running unattended, so nobody can answer questions. When you have finished, end with one line in exactly this form:\n${format}`;
-  const { command, env, read } = agents[agent];
-  const started = Date.now();
-  const { text, errors, timedOut } = await new Promise((resolve, reject) => {
+function runAgent(command, message, env, url, cli) {
+  return new Promise((resolve) => {
     const child = spawn(command[0], [...command.slice(1), message], {
       cwd: scratch(),
       detached: true,
@@ -181,24 +196,57 @@ async function trial({ agent, cli, task, repeat }, index) {
     let text = "";
     let errors = "";
     let timedOut = false;
+    let spawnError;
     const timer = setTimeout(() => {
       timedOut = true;
-      process.kill(-child.pid, "SIGTERM");
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch (error) {
+          if (error.code !== "ESRCH") {
+            throw error;
+          }
+        }
+      }
     }, TIMEOUT_MS);
     child.stdout.on("data", (chunk) => (text += chunk));
     child.stderr.on("data", (chunk) => (errors += chunk));
-    child.on("error", reject);
-    child.on("close", () => {
+    child.on("error", (error) => {
+      spawnError = error.message;
+    });
+    child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ text, errors, timedOut });
+      const failure = timedOut
+        ? "Agent timed out"
+        : (spawnError ?? (code === 0 ? null : `Agent exited with ${signal ?? code}`));
+      resolve({ text, errors, timedOut, failure });
     });
   });
+}
+
+async function trial({ agent, cli, task, repeat }, index) {
+  const { shop, server, url } = await startShop();
+  const { prompt, format } = tasks[task];
+  const message = `The \`shop\` command on this machine manages orders for a small online shop. Use it to do this:\n\n${prompt}\n\nYou are running unattended, so nobody can answer questions. When you have finished, end with one line in exactly this form:\n${format}`;
+  const { command, env, read } = agents[agent];
+  const started = Date.now();
+  const { text, errors, timedOut, failure } = await runAgent(
+    command,
+    message,
+    env,
+    url,
+    cli,
+  ).finally(() => {
+    server.close();
+    server.closeAllConnections();
+  });
   const seconds = (Date.now() - started) / 1000;
-  server.close();
-  server.closeAllConnections();
   writeFileSync(join(resultsDir, "transcripts", `${index}.txt`), `${text}\n--- stderr\n${errors}`);
   const row = { index, agent, cli, task, repeat, seconds, timedOut };
   try {
+    if (failure) {
+      throw new Error(failure);
+    }
     const { final, shell, ...tokens } = read(text);
     const { calls } = shop;
     Object.assign(row, grade(tasks[task], final, JSON.parse(shop.store)), tokens, {
@@ -211,6 +259,7 @@ async function trial({ agent, cli, task, repeat }, index) {
     });
   } catch (error) {
     // Not a result: the agent itself didn't run properly. Reported separately, never as a pass or a fail.
+    process.exitCode = 1;
     row.broken = `${error.message}\n${errors.slice(0, 400)}`;
   }
   appendFileSync(out, `${JSON.stringify(row)}\n`);
@@ -219,15 +268,13 @@ async function trial({ agent, cli, task, repeat }, index) {
   );
 }
 
-const plan = Array.from({ length: Number(repeats) }, (_, repeat) =>
-  Object.keys(tasks).flatMap((task) =>
-    Object.keys(agents).flatMap((agent) =>
-      ["ordinary", "guided"].map((cli) => ({ agent, cli, task, repeat })),
-    ),
-  ),
-).flat();
-// Alternate which CLI goes first, so slow or busy periods fall on both.
-plan.sort((a, b) => a.repeat - b.repeat || (a.repeat % 2 ? b.cli.localeCompare(a.cli) : 0));
+// Alternate the launch order within each pair on successive repeats.
+const plan = Array.from({ length: Number(repeats) }, (_, repeat) => {
+  const order = repeat % 2 === 0 ? ["ordinary", "guided"] : ["guided", "ordinary"];
+  return Object.keys(tasks).flatMap((task) =>
+    Object.keys(agents).flatMap((agent) => order.map((cli) => ({ agent, cli, task, repeat }))),
+  );
+}).flat();
 const queue = plan.map((spec, index) => ({ spec, index }));
 await Promise.all(
   Object.keys(agents).map((agent) => {

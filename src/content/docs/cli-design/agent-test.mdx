@@ -5,7 +5,7 @@ description: Two coding agents did the same six tasks on an ordinary CLI and on 
 lastVerified: 2026-12-23
 ---
 
-A CLI built to [this guide](/docs/cli-design) didn't help agents finish more tasks in our test. Both agents passed every run on both CLIs. What changed was how they got there: with a dry run to use, they rarely looked inside the program for answers, and never started a real cancellation just to see what it would do.
+A CLI built to [this guide](/docs/cli-design) didn't help agents finish more tasks in our test. Both agents passed every run on both CLIs. What changed was how they got there: agents opened the program file in 22 of 60 runs on the ordinary CLI and one of 60 on the guided CLI.
 
 If you take one thing from it, add [`--dry-run`](/docs/cli-design/safety-rails) to every command that changes something.
 
@@ -43,9 +43,9 @@ That worked here because the prompt came before the change and showed the amount
 
 ### An agent with an open question goes looking
 
-DeepSeek opened the program's file in 17 of its 30 runs on the ordinary CLI. In two of them it also printed every environment variable, which is where API keys are often kept. It did neither to break a rule: it was trying to find out something the CLI hadn't told it.
+DeepSeek opened the program's file in 17 of its 30 runs on the ordinary CLI. In two of them it also printed every environment variable, which is where API keys are often kept. The commands show what it read. They don't tell us why.
 
-If you run agents on your own machine, don't start them with keys they don't need. A clearer CLI makes this kind of searching less likely, but it doesn't prevent it.
+Give agents an isolated workspace and only the credentials they need. Our test doesn't establish whether changing the CLI reduces the chance of an agent reading a secret.
 
 ### The guided CLI sometimes cost more
 
@@ -56,14 +56,16 @@ DeepSeek's saving comes from the runs that opened the program's file, which is l
 ## What this doesn't show
 
 - **Whether the guide helps agents finish harder work.** These tasks were too easy to tell: nothing failed.
-- **Which part of the guide matters.** The two CLIs differ in several ways at once, so only the dry run can be linked to a result, because one task depended on it.
+- **Which part of the guide matters.** We saw exactly how agents used the dry run. The CLIs also differed in their help, errors and output, so we can't isolate the effect of any one change.
 - **How other tools or models behave.** This was one made-up shop and two models, and we wrote the guide, both CLIs and the tasks.
 - **Whether file-opening would repeat at the same rate.** We noticed it in trial runs and counted it afterwards. It wasn't one of the measures we set in advance.
+
+The runner scheduled the ordinary CLI first in every pair. We can’t rule out an effect from the order. The runner now alternates which CLI goes first on successive repeats.
 
 We left out timings, because the model service sometimes paused for nearly three minutes for reasons that had nothing to do with the CLI.
 
 ## Run it yourself
 
-The [code, tasks and results](https://github.com/howells/agentsurface/tree/main/experiments/cli-agent-test) are in the repository. The agents get an unrestricted shell, so use a machine or container with nothing private on it.
+The [code, tasks and results](https://github.com/howells/agentsurface/tree/main/experiments/cli-agent-test) are in the repository. You can recalculate the table with `node experiments/cli-agent-test/summarise.mjs` without running a model. We removed the commands and transcripts from the public data, so you can count the runs we marked as opening the program but can't check those labels independently. To repeat the experiment, use an isolated machine or container. The agents get an unrestricted shell.
 
 To test your own CLI, start with [the checks that need no agent](/docs/cli-design#how-to-test-a-cli-with-an-agent). Then give an agent a question your CLI doesn't directly answer, and read what it does next.

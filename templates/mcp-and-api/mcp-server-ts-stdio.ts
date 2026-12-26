@@ -10,9 +10,8 @@
  * the Mcp-Session-Id concept everywhere, including stdio - every request now
  * carries its own protocol version in `_meta`. Servers must implement
  * `server/discover` (McpServer answers it for you) so a client can probe
- * supported versions up front; clients may skip calling it. `serveStdio` owns
- * that decision per connection: it serves 2026-07-28 clients and, by default,
- * clients that still open with the 2025 handshake, from the same factory.
+ * supported versions up front; clients may skip calling it. This example
+ * rejects clients that open with the retired handshake.
  *
  * When to use:
  * - Local development and testing
@@ -30,7 +29,7 @@
  * ✓ Add/remove tools in createServer()
  * ✓ Update resource URIs and MIME types in createServer()
  * ✓ Add prompts if needed
- * ✓ Implement actual tool handlers (currently stubs)
+ * ✓ Set ISSUE_TRACKER_API_URL and CI_API_URL and replace the local document index
  * ✓ Add structured logging
  * ✓ Test with InMemoryTransport.createLinkedPair()
  */
@@ -83,7 +82,7 @@ const logger = new Logger("mcp-server");
 
 const searchDocsSchema = z.object({
   limit: z.number().int().min(1).max(50).default(10).describe("Maximum results to return"),
-  query: z.string().min(1).describe("Search term (any string)"),
+  query: z.string().trim().min(1).describe("Search term (any string)"),
 });
 
 const createIssueSchema = z.object({
@@ -100,7 +99,10 @@ const createIssueSchema = z.object({
 // capped below that. A build that needs longer returns "still running" and the
 // model calls again; use the tasks extension for anything it should not poll.
 const waitForBuildSchema = z.object({
-  build_id: z.string().describe("Build identifier"),
+  build_id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .describe("Build identifier"),
   timeout_seconds: z
     .number()
     .int()
@@ -112,64 +114,24 @@ const waitForBuildSchema = z.object({
 
 // ===== Tool Handlers =====
 
-/**
- * search_docs: Read-only tool to search documentation
- *
- * Demonstrates:
- * - readOnlyHint annotation
- * - openWorldHint for arbitrary string inputs
- * - Structured error handling with isError: true
- * - outputSchema for structured results
- */
-async function handleSearchDocs(input: z.infer<typeof searchDocsSchema>): Promise<{
-  content: TextContent[];
-  isError?: boolean;
-}> {
-  logger.info("search_docs called", { limit: input.limit, query: input.query });
+// A small, local index. Replace these entries with your project's documentation.
+const documents = [
+  { title: "MCP server design", url: "https://agentsurface.dev/docs/mcp-servers" },
+  { title: "Tool design", url: "https://agentsurface.dev/docs/tool-design" },
+];
+const searchDocsOutputSchema = z.object({
+  results: z.array(z.object({ title: z.string(), url: z.string() })),
+  total: z.number().int(),
+});
 
-  try {
-    // Stub: in production, query a documentation index
-    const mockResults = [
-      {
-        relevance: 0.95,
-        title: "Getting Started with MCP",
-        url: "https://modelcontextprotocol.io/docs/getting-started",
-      },
-      {
-        relevance: 0.87,
-        title: "Tool Design Best Practices",
-        url: "https://www.anthropic.com/research/writing-tools-for-agents",
-      },
-    ].slice(0, input.limit);
-
-    return {
-      content: [
-        {
-          text: JSON.stringify(mockResults),
-          type: "text",
-        },
-      ],
-    };
-  } catch (error) {
-    // The cause goes to the log; the model gets something it can act on
-    logger.error("search_docs failed", error as Error);
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            type: "https://api.example.com/errors/service-unavailable",
-            title: "Search Unavailable",
-            status: 503,
-            detail: "The documentation index could not be searched.",
-            is_retriable: true,
-            retry_after_ms: 5000,
-          }),
-        },
-      ],
-      isError: true,
-    };
-  }
+async function handleSearchDocs(input: z.infer<typeof searchDocsSchema>) {
+  const query = input.query.toLowerCase();
+  const matches = documents.filter((doc) => doc.title.toLowerCase().includes(query));
+  const payload = { results: matches.slice(0, input.limit), total: matches.length };
+  return {
+    content: [{ text: JSON.stringify(payload), type: "text" as const }],
+    structuredContent: payload,
+  };
 }
 
 /**
@@ -291,76 +253,98 @@ async function handleWaitForBuild(
     };
   }
 
-  const { signal } = ctx.mcpReq;
+  const timeout = AbortSignal.timeout(input.timeout_seconds * 1000);
+  const signal = AbortSignal.any([ctx.mcpReq.signal, timeout]);
   const startTime = Date.now();
   const deadline = startTime + input.timeout_seconds * 1000;
 
   let pollCount = 0;
   let backoffMs = 500;
 
-  while (Date.now() < deadline && !signal.aborted) {
-    pollCount++;
-    logger.info("build_poll", {
-      build_id: input.build_id,
-      elapsed_ms: Date.now() - startTime,
-      poll_count: pollCount,
-    });
+  try {
+    while (Date.now() < deadline && !signal.aborted) {
+      pollCount++;
+      logger.info("build_poll", {
+        build_id: input.build_id,
+        elapsed_ms: Date.now() - startTime,
+        poll_count: pollCount,
+      });
 
-    const res = await fetch(
-      `${process.env.CI_API_URL}/builds/${encodeURIComponent(input.build_id)}`,
-      {
-        signal,
-      },
-    );
-    if (!res.ok) {
+      const res = await fetch(
+        `${process.env.CI_API_URL}/builds/${encodeURIComponent(input.build_id)}`,
+        {
+          signal,
+        },
+      );
+      if (!res.ok) {
+        return {
+          content: [
+            {
+              text: JSON.stringify({
+                detail: `CI backend returned HTTP ${res.status} while polling ${input.build_id}.`,
+                is_retriable: res.status >= 500 || res.status === 429,
+                status: res.status,
+                title: "Build Status Lookup Failed",
+                type: "https://api.example.com/errors/ci-status-failed",
+              }),
+              type: "text",
+            },
+          ],
+          isError: true,
+        };
+      }
+
+      const build = z
+        .object({
+          status: z.enum(["queued", "pending", "in_progress", "running", "completed", "failed"]),
+          artifacts: z.array(z.unknown()).optional(),
+        })
+        .parse(await res.json());
+      if (build.status === "completed" || build.status === "failed") {
+        return {
+          content: [
+            {
+              text: JSON.stringify({
+                artifacts: build.artifacts ?? [],
+                build_id: input.build_id,
+                duration_seconds: Math.round((Date.now() - startTime) / 1000),
+                status: build.status,
+              }),
+              type: "text",
+            },
+          ],
+          ...(build.status === "failed" ? { isError: true } : {}),
+        };
+      }
+
+      // Wait, doubling each time (500ms, 1s, 2s ... capped at 10s), never past
+      // the deadline, and wake at once if the client cancels.
+      const waitMs = Math.min(backoffMs, deadline - Date.now());
+      backoffMs = Math.min(backoffMs * 2, 10_000);
+      await sleep(waitMs, undefined, { signal });
+    }
+  } catch (error) {
+    if (!signal.aborted) {
+      logger.error("build_poll failed", error as Error);
       return {
         content: [
           {
-            text: JSON.stringify({
-              detail: `CI backend returned HTTP ${res.status} while polling ${input.build_id}.`,
-              is_retriable: res.status >= 500 || res.status === 429,
-              status: res.status,
-              title: "Build Status Lookup Failed",
-              type: "https://api.example.com/errors/ci-status-failed",
-            }),
             type: "text",
+            text: JSON.stringify({
+              type: "https://api.example.com/errors/ci-status-failed",
+              status: 502,
+              title: "Build status unavailable",
+              detail: "The CI service did not return a usable build status.",
+              is_retriable: true,
+              suggestions: ["Call wait_for_build again with the same build_id."],
+            }),
           },
         ],
         isError: true,
       };
     }
-
-    const build = (await res.json()) as { status: string; artifacts?: unknown[] };
-    if (build.status === "completed" || build.status === "failed") {
-      return {
-        content: [
-          {
-            text: JSON.stringify({
-              artifacts: build.artifacts ?? [],
-              build_id: input.build_id,
-              duration_seconds: Math.round((Date.now() - startTime) / 1000),
-              status: build.status,
-            }),
-            type: "text",
-          },
-        ],
-        ...(build.status === "failed" ? { isError: true } : {}),
-      };
-    }
-
-    // Wait, doubling each time (500ms, 1s, 2s ... capped at 10s), never past
-    // the deadline, and wake at once if the client cancels.
-    const waitMs = Math.min(backoffMs, deadline - Date.now());
-    backoffMs = Math.min(backoffMs * 2, 10_000);
-    try {
-      await sleep(waitMs, undefined, { signal });
-    } catch (error) {
-      // Cancellation ends the wait early; anything else is a real failure.
-      if (!signal.aborted) {
-        throw error;
-      }
-    }
   }
+  ctx.mcpReq.signal.throwIfAborted();
 
   // Still running: not a failure of the build, so say what to do next
   return {
@@ -368,9 +352,9 @@ async function handleWaitForBuild(
       {
         text: JSON.stringify({
           type: "https://api.example.com/errors/timeout",
-          title: "Build Still Running",
+          title: "Build status timed out",
           status: 504,
-          detail: `Build ${input.build_id} did not complete within ${input.timeout_seconds}s.`,
+          detail: `No final status was received for build ${input.build_id} within ${input.timeout_seconds}s.`,
           is_retriable: true,
           suggestions: ["Call wait_for_build again with the same build_id."],
         }),
@@ -399,10 +383,11 @@ function createServer(): McpServer {
     "search_docs",
     {
       description:
-        "Search project documentation by keyword. Use when you need to find relevant docs or API references. Accepts any search term. Returns up to 50 results ranked by relevance.",
+        "Search documentation titles by keyword. Use to find a guide. Returns matching titles and URLs in index order, plus the total match count.",
       inputSchema: searchDocsSchema,
+      outputSchema: searchDocsOutputSchema,
       annotations: {
-        openWorldHint: true,
+        openWorldHint: false,
         readOnlyHint: true,
       },
     },

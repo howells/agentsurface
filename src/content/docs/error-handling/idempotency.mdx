@@ -145,7 +145,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createClient } from "redis";
 
 const redis = createClient();
-const LEASE_SECONDS = 30; // short in-flight lease (renew while running in production)
+await redis.connect();
 const TTL_SECONDS = 24 * 60 * 60; // published retention window
 
 // Fenced compare-and-set: only the worker that still holds the in-flight lease can
@@ -171,7 +171,7 @@ async function handleCreateInvoice(req: Request, res: Response) {
   }
 
   // Scope by authenticated caller and operation (authorization runs first)
-  const key = `idempotency:${req.principalId}:create-invoice:${idempotencyKey}`;
+  const key = `idempotency:${JSON.stringify([req.principalId, "create-invoice", idempotencyKey])}`;
   // Fingerprint query string, effective mutation mode, preconditions, and body
   const fingerprint = createHash("sha256")
     .update(new URL(req.url).search)
@@ -188,7 +188,7 @@ async function handleCreateInvoice(req: Request, res: Response) {
   const reserved = await redis.set(
     key,
     JSON.stringify({ state: "in_flight", owner, fingerprint }),
-    { NX: true, EX: LEASE_SECONDS },
+    { NX: true, EX: TTL_SECONDS },
   );
 
   if (!reserved) {

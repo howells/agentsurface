@@ -94,7 +94,27 @@ Calling a handler directly bypasses the server's schema validation, so it cannot
 
 ## Level 2: In-Memory Integration Tests
 
-Integration tests exercise the full MCP protocol stack using `InMemoryTransport.createLinkedPair()`. The client and server communicate via the MCP JSON-RPC protocol over an in-memory channel - the same code paths that run in production, without any network.
+Use `InMemoryTransport.createLinkedPair()` to check tool registration, inputs and results without a network. This bypasses the transport that selects a protocol revision. A passing test here doesn't show that a client can connect to a strict server.
+
+For a server launched with `serveStdio` and `legacy: "reject"`, test the real process too. With TypeScript SDK 2.4.0, the default client starts with the retired handshake. Pin the revision on the stdio client so a mismatch fails the test.
+
+```typescript
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+
+const client = new Client(
+  { name: "stdio-test", version: "1.0.0" },
+  { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+);
+try {
+  await client.connect(new StdioClientTransport({ command: "node", args: ["server.js"] }));
+  console.log(await client.listTools());
+} finally {
+  await client.close();
+}
+```
+
+For a separate test of the handlers, connect the server directly to an in-memory client.
 
 ```typescript
 // src/server.integration.test.ts

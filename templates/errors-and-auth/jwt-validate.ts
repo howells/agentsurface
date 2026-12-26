@@ -6,11 +6,11 @@
  * <CUSTOMISE>
  * - Set JWKS_URI, EXPECTED_ISSUER and EXPECTED_AUDIENCE to your IdP
  * - Configure the algorithm allowlist per your security posture
- * - If your IdP issues RFC 9068 access tokens, also pass `typ: "at+jwt"` to jwtVerify
+ * - The default token type is `at+jwt` (RFC 9068). Check your issuer’s profile.
  * </CUSTOMISE>
  */
 
-import { jwtVerify, createRemoteJWKSet } from "jose";
+import { errors, jwtVerify, createRemoteJWKSet } from "jose";
 import type { JWTPayload } from "jose";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -89,10 +89,12 @@ export class JWTValidator {
     });
     const claims = payload as AgentJWTPayload;
     if (typeof claims.sub !== "string" || claims.sub.length === 0) {
-      throw new Error("Access token is missing a non-empty sub claim");
+      throw new errors.JWTInvalid("Access token is missing a non-empty sub claim");
     }
     if (claims.cnf?.jkt) {
-      throw new Error("DPoP-bound access token cannot be presented with the Bearer scheme");
+      throw new errors.JWTInvalid(
+        "DPoP-bound access token cannot be presented with the Bearer scheme",
+      );
     }
     return claims;
   }
@@ -166,10 +168,26 @@ async function authenticate(req: NextRequest): Promise<AgentJWTPayload | NextRes
   if (!token) {
     return unauthorized("Authorization header with a Bearer token is required");
   }
+  const validator = getJWTValidator();
   try {
-    return await getJWTValidator().validateToken(token);
+    return await validator.validateToken(token);
   } catch (error) {
-    console.warn("[JWT] token rejected", error);
+    // A broken key service or bad server configuration cannot be fixed by signing in again.
+    if (
+      !(
+        error instanceof errors.JWTInvalid ||
+        error instanceof errors.JWTExpired ||
+        error instanceof errors.JWTClaimValidationFailed ||
+        error instanceof errors.JWSInvalid ||
+        error instanceof errors.JOSEAlgNotAllowed ||
+        error instanceof errors.JOSENotSupported ||
+        error instanceof errors.JWSSignatureVerificationFailed ||
+        error instanceof errors.JWKSNoMatchingKey
+      )
+    ) {
+      throw error;
+    }
+    console.warn("[JWT] token rejected", error.code);
     return unauthorized("The access token is invalid or expired", "invalid_token");
   }
 }
@@ -190,9 +208,13 @@ async function authenticate(req: NextRequest): Promise<AgentJWTPayload | NextRes
  * ```
  */
 export async function jwtProxy(req: NextRequest): Promise<NextResponse> {
-  // Skip validation for public endpoints
+  // Strip untrusted identity headers even on routes that allow anonymous requests.
+  const requestHeaders = new Headers(req.headers);
+  for (const header of ["x-user-claims", "x-user-id", "x-client-id", "x-actor-id", "x-agent-id"]) {
+    requestHeaders.delete(header);
+  }
   if (req.nextUrl.pathname === "/api/health") {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   const claims = await authenticate(req);
@@ -204,21 +226,15 @@ export async function jwtProxy(req: NextRequest): Promise<NextResponse> {
   // identity header is set or deleted here, so a value the client sent never
   // reaches a route handler. Keep OAuth client (`client_id`/`azp`) distinct
   // from a delegated agent actor (`act.sub`).
-  const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-user-claims", JSON.stringify(claims));
   requestHeaders.set("x-user-id", claims.sub);
   const clientId = typeof claims.client_id === "string" ? claims.client_id : claims.azp;
   if (clientId) {
     requestHeaders.set("x-client-id", clientId);
-  } else {
-    requestHeaders.delete("x-client-id");
   }
   if (claims.act?.sub) {
     requestHeaders.set("x-actor-id", claims.act.sub);
-  } else {
-    requestHeaders.delete("x-actor-id");
   }
-  requestHeaders.delete("x-agent-id");
 
   return NextResponse.next({ request: { headers: requestHeaders } });
 }

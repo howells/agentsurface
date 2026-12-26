@@ -136,19 +136,29 @@ const verifier: OAuthTokenVerifier = {
     // for delegated tokens, so it must not stand in for the client.
     const clientId = payload.client_id ?? payload.azp;
     const subject = payload.sub;
-    if (typeof clientId !== "string" || typeof subject !== "string" || subject.length === 0) {
+    if (
+      typeof clientId !== "string" ||
+      !clientId.trim() ||
+      typeof subject !== "string" ||
+      !subject.trim()
+    ) {
       throw new OAuthError(
         OAuthErrorCode.InvalidToken,
         "The access token names no client or subject",
       );
     }
 
+    const org = payload.org_id;
+    if (org !== undefined && (typeof org !== "string" || !org.trim())) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "The organisation claim is invalid");
+    }
     return {
       clientId,
       expiresAt: payload.exp,
       extra: {
         sub: subject,
-        tenantId: typeof payload.org_id === "string" ? payload.org_id : subject,
+        // Personal and organisation IDs may have the same spelling.
+        tenantId: org === undefined ? `user:${subject}` : `org:${org}`,
       },
       resource: SERVER_URL,
       scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
@@ -208,7 +218,7 @@ const limiter = new RateLimiter();
 
 const searchDocsSchema = z.object({
   limit: z.number().int().min(1).max(50).default(10),
-  query: z.string().min(1),
+  query: z.string().trim().min(1),
 });
 
 const searchDocsOutputSchema = z.object({
@@ -242,8 +252,8 @@ const getIssueSchema = z.object({
 });
 
 // Single-process demo store for local verification. Replace with your persistent
-// database before running in production. Records are keyed by verified tenant +
-// owner so one caller can never read another tenant's issue by guessing an ID.
+// database before running in production. Each record belongs to the verified organisation
+// or, for a personal account, to its subject.
 interface StoredIssue {
   assignee?: string;
   created_at: string;
@@ -278,20 +288,20 @@ function setupMcpServer(): McpServer {
   server.registerTool(
     "search_docs",
     {
-      annotations: { openWorldHint: true, readOnlyHint: true },
+      annotations: { openWorldHint: false, readOnlyHint: true },
       description:
-        "Search documentation by keyword. Use when you need to find relevant docs or API references.",
+        "Search documentation titles by keyword. Use to find a guide. Returns titles, URLs and the total match count.",
       inputSchema: searchDocsSchema,
       outputSchema: searchDocsOutputSchema,
       scopeChallenge: requireScopes(SCOPE_READ),
     },
     async (input) => {
-      log("INFO", "tool:search_docs", { query: input.query });
-      const results = [{ title: "Getting Started", url: "https://example.com/docs/start" }].slice(
-        0,
-        input.limit,
-      );
-      const payload = { results, total: results.length };
+      const query = input.query.toLowerCase();
+      const matches = [
+        { title: "MCP servers", url: "https://agentsurface.dev/docs/mcp-servers" },
+        { title: "Authentication", url: "https://agentsurface.dev/docs/authentication" },
+      ].filter((doc) => doc.title.toLowerCase().includes(query));
+      const payload = { results: matches.slice(0, input.limit), total: matches.length };
       return {
         content: [{ text: JSON.stringify(payload), type: "text" as const }],
         structuredContent: payload,
@@ -308,7 +318,7 @@ function setupMcpServer(): McpServer {
       // either; only advertise idempotentHint: true if the handler deduplicates.
       annotations: { destructiveHint: false, idempotentHint: false, readOnlyHint: false },
       description:
-        "Create a new issue in the project tracker and persist it. Use when reporting bugs or requesting features.",
+        "Create an issue in this demo server’s memory. Use for a test report. Issues are lost on restart.",
       inputSchema: createIssueSchema,
       outputSchema: issueOutputSchema,
       // A token that can only read must not be able to write.
@@ -394,9 +404,7 @@ function setupMcpServer(): McpServer {
   return server;
 }
 
-// `createMcpHandler` builds a fresh McpServer for each request, so nothing is
-// shared between calls. `legacy: "reject"` enforces MCP 2026-07-28 strictly;
-// switch to stateless legacy fallback only when a real 2025-era client requires it.
+// Each request gets a fresh McpServer. The demo issue store and limiter live in this process.
 const mcp = createMcpHandler(setupMcpServer, {
   legacy: "reject",
   onerror: (error) => {

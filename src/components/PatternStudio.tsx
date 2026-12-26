@@ -17,8 +17,6 @@ import { registerTools } from "@ui-sdk/react/agent";
 import type { AgentComponent, ObservedChange } from "@ui-sdk/react/agent";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { stageChanges } from "@ui-sdk/react/history";
-import type { StagedChange } from "@ui-sdk/react/history";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import {
   SegmentedControl,
@@ -33,8 +31,9 @@ import {
   SliderTrack,
 } from "@ui-sdk/react/slider";
 import { GLOSSARY_PATTERNS } from "@/data/glossary-patterns";
-import { STAGING_SUGGESTIONS, getPatternAgent } from "@/lib/pattern-agent";
-import type { PatternAgent, StagingSuggestion } from "@/lib/pattern-agent";
+import { STAGING_SUGGESTIONS, allowPatternAction, getPatternAgent } from "@/lib/pattern-agent";
+import type { PatternAgent } from "@/lib/pattern-agent";
+import { usePatternStage } from "@/lib/use-pattern-stage";
 import {
   KIND_LABELS,
   RILEY_DEFAULTS,
@@ -136,18 +135,6 @@ const roundPillStyle =
 const squarePillStyle =
   "h-7 cursor-pointer rounded-md border border-fd-border px-2.5 type-small text-fd-muted-foreground transition-colors hover:border-fd-ring hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring data-checked:border-fd-foreground data-checked:bg-fd-foreground data-checked:text-fd-background";
 
-interface ActiveStage {
-  suggestion: StagingSuggestion;
-  applied: readonly {
-    ref: string;
-    label: string;
-    key: string;
-    before: unknown;
-    value: unknown;
-  }[];
-  revert: () => Promise<StagedChange[]>;
-}
-
 interface LastChangeSummary {
   label: string;
   previous: unknown;
@@ -158,11 +145,10 @@ interface LastChangeSummary {
 export function PatternStudio({ initial }: { initial: RileyParams }) {
   const [params, setParams] = useState<RileyParams>(initial);
   const [notice, setNotice] = useState<string | null>(null);
-  const [webMcpActive, setWebMcpActive] = useState(false);
+  const [webMcpAvailable, setWebMcpAvailable] = useState(false);
   const [snapshot, setSnapshot] = useState<AgentComponent[]>([]);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
-  const [stagingBusy, setStagingBusy] = useState(false);
-  const [activeStage, setActiveStage] = useState<ActiveStage | null>(null);
+  const { activeStage, stagingBusy, stage, revert, clearStage } = usePatternStage(setNotice);
   const [lastChange, setLastChange] = useState<LastChangeSummary | null>(null);
 
   const paths = useMemo(() => rileyPaths(params, SIZE), [params]);
@@ -199,11 +185,10 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
     const modelContext = (
       document as Document & { modelContext?: { registerTool?: (...args: unknown[]) => unknown } }
     ).modelContext;
-    setWebMcpActive(typeof modelContext?.registerTool === "function");
+    const available = typeof modelContext?.registerTool === "function";
+    setWebMcpAvailable(available);
 
-    const unregister = registerTools(agent, {
-      allow: (step) => !step.confirm,
-    });
+    const unregister = available ? registerTools(agent, { allow: allowPatternAction }) : undefined;
     window.agent = agent;
 
     const refreshSnapshot = () => {
@@ -223,7 +208,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
 
     return () => {
       unsubscribe();
-      unregister();
+      unregister?.();
       if (window.agent === agent) {
         delete window.agent;
       }
@@ -276,67 +261,6 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
     setNotice("Downloaded");
   };
 
-  const handleStageSuggestion = async (suggestion: StagingSuggestion) => {
-    const agent = getPatternAgent();
-    if (!agent || stagingBusy) {
-      return;
-    }
-    setStagingBusy(true);
-    try {
-      if (activeStage) {
-        await activeStage.revert();
-        setActiveStage(null);
-      }
-      const beforeSnapshot = agent.snapshot();
-      const labelsByRef = new Map(
-        beforeSnapshot.map((component) => [component.ref, component.label ?? component.ref]),
-      );
-      const staged = await stageChanges(agent, suggestion.changes);
-      setActiveStage({
-        suggestion,
-        applied: staged.applied.map((entry) => ({
-          ...entry,
-          label: labelsByRef.get(entry.ref) ?? entry.ref,
-        })),
-        revert: async () => staged.revert(),
-      });
-      setSnapshot(agent.snapshot());
-      setNotice(`Staged ${suggestion.label}`);
-    } finally {
-      setStagingBusy(false);
-    }
-  };
-
-  const handleRevertStage = async () => {
-    if (!activeStage || stagingBusy) {
-      return;
-    }
-    setStagingBusy(true);
-    try {
-      const notRestored = await activeStage.revert();
-      setActiveStage(null);
-      const agent = getPatternAgent();
-      if (agent) {
-        setSnapshot(agent.snapshot());
-      }
-      setNotice(
-        notRestored.length === 0
-          ? "Reverted staged changes"
-          : `Couldn't restore ${notRestored.length} of ${activeStage.applied.length} staged changes`,
-      );
-    } finally {
-      setStagingBusy(false);
-    }
-  };
-
-  const handleKeepStage = () => {
-    if (!activeStage) {
-      return;
-    }
-    setActiveStage(null);
-    setNotice("Kept staged changes");
-  };
-
   const changedEntries = activeStage?.applied.filter((entry) => entry.before !== entry.value) ?? [];
 
   return (
@@ -348,7 +272,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
           onValueChange={(slug) => {
             const preset = PRESETS.find((candidate) => candidate.slug === slug);
             if (preset) {
-              setActiveStage(null);
+              clearStage();
               setParams(preset.params);
             }
           }}
@@ -384,7 +308,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button
             onClick={() => {
-              setActiveStage(null);
+              clearStage();
               setParams((prev) => randomRiley(Date.now() % 1e9, { loose: prev.loose }));
             }}
             className={buttonStyle}
@@ -414,7 +338,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
           <Button
             data-agent-confirm="Reset all pattern parameters to Hatch defaults"
             onClick={() => {
-              setActiveStage(null);
+              clearStage();
               setParams(RILEY_DEFAULTS);
             }}
             disabled={samePreset(params, RILEY_DEFAULTS)}
@@ -462,8 +386,8 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
               {snapshot.length} mounted controls
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-fd-border bg-fd-background px-2.5 py-0.5">
-              {webMcpActive
-                ? "WebMCP active: snapshot, query, act + search_docs, get_page"
+              {webMcpAvailable
+                ? "WebMCP available: snapshot, query, act + search_docs, get_page"
                 : "WebMCP inactive in this browser — local bridge & window.agent active"}
             </span>
             {lastChange ? (
@@ -483,7 +407,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
                   type="button"
                   disabled={stagingBusy}
                   onClick={() => {
-                    void handleStageSuggestion(suggestion);
+                    void stage(suggestion);
                   }}
                   aria-pressed={isStaged}
                   className={cn(
@@ -516,7 +440,7 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
                     type="button"
                     disabled={stagingBusy}
                     onClick={() => {
-                      void handleRevertStage();
+                      void revert();
                     }}
                     className={buttonStyle}
                   >
@@ -525,7 +449,10 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
                   <button
                     type="button"
                     disabled={stagingBusy}
-                    onClick={handleKeepStage}
+                    onClick={() => {
+                      clearStage();
+                      setNotice("Kept staged changes");
+                    }}
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-fd-foreground bg-fd-foreground px-2.5 type-small text-fd-background transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring disabled:opacity-50"
                   >
                     <Check aria-hidden="true" className="size-3.5" /> Keep
@@ -533,6 +460,12 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
                 </div>
               </div>
 
+              {activeStage.skipped > 0 ? (
+                <p role="alert" className="mt-2 type-small text-fd-foreground">
+                  The bridge skipped {activeStage.skipped} of{" "}
+                  {activeStage.suggestion.changes.length} steps.
+                </p>
+              ) : null}
               {changedEntries.length > 0 ? (
                 <ul className="mt-3 flex flex-wrap gap-1.5">
                   {changedEntries.map((entry) => (
@@ -545,11 +478,11 @@ export function PatternStudio({ initial }: { initial: RileyParams }) {
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : activeStage.skipped === 0 ? (
                 <p className="mt-2 type-small text-fd-muted-foreground">
                   All targeted controls already matched this suggestion.
                 </p>
-              )}
+              ) : null}
             </div>
           ) : null}
 

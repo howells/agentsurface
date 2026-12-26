@@ -154,12 +154,13 @@ Use this shape for a full score, dimensions in this order:
                            SURFACE SCORECARD
                            [Project Name]
                            [YYYY-MM-DD]
+                           Rubric 2026-12-23
 ==============================================================================
 
   1. API Surface          [---]  N/A   No HTTP API surface
   2. CLI Design           [###]  3/3   Full JSON output, schema introspection, hardened
   3. MCP Server           [...]  0/3   No MCP server
-  4. Discovery & AEO      [#..]  1/3   AGENTS.md exists, no public discovery
+  4. Discovery & AEO      [#..]  1/3   Sitemap only, no capability links
   5. Authentication       [##.]  2/3   Scoped API keys, rotation untested
   6. Error Handling       [#..]  1/3   Structured errors are inconsistent
   7. Tool Design          [---]  N/A   No agent tools
@@ -184,8 +185,9 @@ line's summary is the dimension's SUMMARY cut to one clause.
 Under the scorecard, say what it means: the score counts practices followed, and
 nobody has shown that a higher score means agents do better work. Label each
 finding's basis as `tested`, `mixed`, `security` or `judgement`, using the
-dimension's reference. The rubric changed on 2026-12-23, so never compare a score
-from before that date; re-score the older version first.
+dimension's reference. Use only scores marked with the same rubric date (2026-12-23).
+If the date differs or is missing, re-score the earlier project with this rubric
+before reporting any change. Re-run failed dimensions before comparing totals.
 
 A single-dimension run prints the dimension's line under a
 `SURFACE DIMENSION SCORE` header (`[Project] - [Dimension]`, date), followed by
@@ -245,16 +247,17 @@ dimensions and show the delta:
 ## JSON
 
 `--format=json` emits the published schema
-(https://agentsurface.dev/docs/scoring/scorecard-format): `version: "1.0"`, a
-`project` object, an ISO 8601 `date`, exactly ten `dimensions` records (`score`
+(https://agentsurface.dev/docs/scoring/scorecard-format): `version: "1.0"`,
+`rubricDate: "2026-12-23"`, a `project` object, an ISO 8601 `date`, exactly ten `dimensions` records (`score`
 and `confidence` are `null` for N/A), `findingClusters`, and camelCase `overall`
 totals with a lower-case rating.
 
 ```json
 {
   "version": "1.0",
+  "rubricDate": "2026-12-23",
   "project": { "name": "example-cli" },
-  "date": "2026-10-29T15:30:00Z",
+  "date": "2026-12-24T15:30:00Z",
   "dimensions": [
     { "name": "api-surface", "score": null, "confidence": null, "evidence": [], "findings": [] },
     {
